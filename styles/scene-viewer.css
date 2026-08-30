@@ -14,6 +14,16 @@
     gap: 0;
 }
 
+/* The part's single root element, which carries the toolbar/viewport/footer
+   column. min-height:0 lets the viewport shrink inside the flex parent. */
+.csv-preview .csv-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
 /* ---------------------------------------------- */
 /*  Toolbar                                       */
 /* ---------------------------------------------- */
