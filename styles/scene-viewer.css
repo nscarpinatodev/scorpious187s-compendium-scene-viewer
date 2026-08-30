@@ -1,0 +1,266 @@
+/*
+ * Scorpious187's Compendium Scene Viewer
+ *
+ * Colours come from the family theme (--s187-* variables published by
+ * scorpious187s-lib), each with a standalone fallback so the window is still
+ * legible if the theme has not been applied yet.
+ */
+
+.csv-preview .window-content {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+    gap: 0;
+}
+
+/* ---------------------------------------------- */
+/*  Toolbar                                       */
+/* ---------------------------------------------- */
+
+.csv-preview .csv-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    padding: 0.35rem 0.5rem;
+    background: var(--s187-bg-secondary, #2b2b30);
+    border-bottom: 1px solid var(--s187-border, #4a4a52);
+}
+
+.csv-preview .csv-layer-toggles {
+    display: flex;
+    gap: 0.2rem;
+    flex-wrap: wrap;
+}
+
+.csv-preview .csv-toolbar button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    line-height: 1;
+    border: 1px solid var(--s187-border, #4a4a52);
+    border-radius: var(--s187-radius, 4px);
+    background: var(--s187-bg-item, #35353c);
+    color: var(--s187-text-secondary, #b8b8c0);
+    cursor: pointer;
+}
+
+.csv-preview .csv-toolbar button:hover {
+    background: var(--s187-bg-item-hover, #43434c);
+    color: var(--s187-text-primary, #e8e8ec);
+}
+
+.csv-preview .csv-toolbar button.active {
+    background: var(--s187-accent, #7a6ad8);
+    border-color: var(--s187-accent, #7a6ad8);
+    color: var(--s187-btn-text, #ffffff);
+}
+
+.csv-preview .csv-level-picker {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.8rem;
+    color: var(--s187-text-secondary, #b8b8c0);
+}
+
+.csv-preview .csv-level-select {
+    height: 1.9rem;
+    max-width: 12rem;
+    background: var(--s187-bg-item, #35353c);
+    color: var(--s187-text-primary, #e8e8ec);
+    border: 1px solid var(--s187-border, #4a4a52);
+    border-radius: var(--s187-radius, 4px);
+}
+
+.csv-preview .csv-zoom-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-left: auto;
+}
+
+.csv-preview .csv-zoom-value {
+    min-width: 3.5rem;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.8rem;
+    color: var(--s187-text-secondary, #b8b8c0);
+}
+
+/* ---------------------------------------------- */
+/*  Viewport and stage                            */
+/* ---------------------------------------------- */
+
+.csv-preview .csv-viewport {
+    position: relative;
+    flex: 1 1 auto;
+    overflow: hidden;
+    cursor: grab;
+    background: #111114;
+    touch-action: none;
+    /* Layout/paint containment only — size containment would fight the flex
+       parent for the viewport's height. */
+    contain: layout paint;
+    min-height: 0;
+}
+
+.csv-preview .csv-viewport.csv-panning {
+    cursor: grabbing;
+}
+
+.csv-preview .csv-stage {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+    will-change: transform;
+}
+
+.csv-preview .csv-layer {
+    position: absolute;
+    inset: 0;
+    /* Contain the multiply-blended tint overlays to their own layer. */
+    isolation: isolate;
+}
+
+.csv-preview .csv-texture {
+    position: absolute;
+    display: block;
+    max-width: none;
+    border: none;
+    pointer-events: none;
+}
+
+.csv-preview .csv-tint {
+    position: absolute;
+    pointer-events: none;
+    mix-blend-mode: multiply;
+    mask-size: 100% 100%;
+    mask-repeat: no-repeat;
+    -webkit-mask-size: 100% 100%;
+    -webkit-mask-repeat: no-repeat;
+}
+
+.csv-preview .csv-svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: visible;
+    pointer-events: none;
+}
+
+/* ---------------------------------------------- */
+/*  Tokens                                        */
+/* ---------------------------------------------- */
+
+.csv-preview .csv-token {
+    position: absolute;
+    pointer-events: auto;
+}
+
+.csv-preview .csv-token-art {
+    position: absolute;
+    display: block;
+    max-width: none;
+    pointer-events: none;
+}
+
+.csv-preview .csv-token-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.6);
+    box-sizing: border-box;
+}
+
+.csv-preview .csv-token::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    pointer-events: none;
+}
+
+.csv-preview .csv-disposition-hostile::after { border-color: rgba(228, 63, 63, 0.85); }
+.csv-preview .csv-disposition-neutral::after { border-color: rgba(240, 190, 60, 0.85); }
+.csv-preview .csv-disposition-friendly::after { border-color: rgba(67, 194, 90, 0.85); }
+.csv-preview .csv-disposition-secret::after { border-color: rgba(160, 120, 220, 0.85); }
+
+.csv-preview .csv-hidden-placeable {
+    opacity: 0.45;
+    outline: 2px dashed rgba(255, 255, 255, 0.5);
+    outline-offset: -2px;
+}
+
+/* ---------------------------------------------- */
+/*  Notes                                         */
+/* ---------------------------------------------- */
+
+.csv-preview .csv-note {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    /* x/y is the note's centre point. */
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+.csv-preview .csv-note-icon {
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-position: center;
+    filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.8));
+}
+
+.csv-preview .csv-note-default {
+    border-radius: 50%;
+    background-color: rgba(255, 255, 255, 0.85);
+    border: 2px solid #000;
+}
+
+.csv-preview .csv-note-label {
+    white-space: nowrap;
+    text-shadow: 0 0 4px #000, 0 0 4px #000;
+    line-height: 1.1;
+}
+
+.csv-preview .csv-note-top { flex-direction: column-reverse; }
+.csv-preview .csv-note-left { flex-direction: row-reverse; align-items: center; }
+.csv-preview .csv-note-right { flex-direction: row; align-items: center; }
+.csv-preview .csv-note-center .csv-note-label { position: absolute; }
+
+/* ---------------------------------------------- */
+/*  Footer                                        */
+/* ---------------------------------------------- */
+
+.csv-preview .csv-info {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.3rem 0.6rem;
+    font-size: 0.75rem;
+    background: var(--s187-bg-secondary, #2b2b30);
+    border-top: 1px solid var(--s187-border, #4a4a52);
+    color: var(--s187-text-secondary, #b8b8c0);
+}
+
+.csv-preview .csv-info-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.csv-preview .csv-info-counts {
+    margin-left: auto;
+    text-align: right;
+}

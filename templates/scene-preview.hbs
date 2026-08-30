@@ -1,0 +1,54 @@
+<div class="csv-toolbar">
+    <div class="csv-layer-toggles">
+        {{#each layers}}
+            {{#if this.available}}
+                <button type="button" class="csv-toggle{{#if this.active}} active{{/if}}"
+                        data-action="toggleLayer" data-layer="{{this.key}}"
+                        data-tooltip="{{this.label}}" aria-label="{{this.label}}"
+                        aria-pressed="{{this.active}}">
+                    <i class="{{this.icon}}"></i>
+                </button>
+            {{/if}}
+        {{/each}}
+    </div>
+
+    {{#if showLevels}}
+        <label class="csv-level-picker">
+            <span>{{localize "CSV.Level"}}</span>
+            <select class="csv-level-select">
+                <option value="all">{{localize "CSV.AllLevels"}}</option>
+                {{#each levels}}
+                    <option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.name}}</option>
+                {{/each}}
+            </select>
+        </label>
+    {{/if}}
+
+    <div class="csv-zoom-controls">
+        <button type="button" data-action="zoomOut" data-tooltip="{{localize 'CSV.ZoomOut'}}"
+                aria-label="{{localize 'CSV.ZoomOut'}}">
+            <i class="fa-solid fa-magnifying-glass-minus"></i>
+        </button>
+        <span class="csv-zoom-value">100%</span>
+        <button type="button" data-action="zoomIn" data-tooltip="{{localize 'CSV.ZoomIn'}}"
+                aria-label="{{localize 'CSV.ZoomIn'}}">
+            <i class="fa-solid fa-magnifying-glass-plus"></i>
+        </button>
+        <button type="button" data-action="zoomFit" data-tooltip="{{localize 'CSV.ZoomFit'}}"
+                aria-label="{{localize 'CSV.ZoomFit'}}">
+            <i class="fa-solid fa-expand"></i>
+        </button>
+    </div>
+</div>
+
+<div class="csv-viewport">
+    <div class="csv-stage"></div>
+</div>
+
+<footer class="csv-info">
+    <span class="csv-info-item"><i class="fa-solid fa-ruler-combined"></i> {{stats.dimensions}}</span>
+    <span class="csv-info-item"><i class="fa-solid fa-border-all"></i> {{stats.grid}}</span>
+    {{#if stats.counts}}
+        <span class="csv-info-item csv-info-counts">{{stats.counts}}</span>
+    {{/if}}
+</footer>

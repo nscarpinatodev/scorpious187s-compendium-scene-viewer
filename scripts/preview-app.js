@@ -1,0 +1,820 @@
+import { MODULE_ID, LIB_ID, SETTINGS, SOCKET, SOCKET_TYPES, LAYERS, LAYER_KEYS, ZOOM } from './constants.js';
+import { composeScene, sceneRectOf, applyTextureFit } from './scene-composer.js';
+
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** Wall colours, following the canvas wall layer's conventions. */
+const WALL_COLORS = {
+  normal: '#ffffff',
+  terrain: '#80ff80',
+  invisible: '#a0a0ff',
+  door: '#6666ff',
+  locked: '#ff6666',
+  secret: '#c86eff',
+};
+
+/**
+ * A pan/zoom preview of a Scene, composited from its document data.
+ *
+ * The window is deliberately dumb about where the Scene came from: it takes a
+ * fully prepared Scene document, so it previews compendium entries and world
+ * scenes alike without importing anything.
+ */
+export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
+  /**
+   * @param {Scene} scene              The Scene document to preview.
+   * @param {object} [options]
+   * @param {boolean} [options.readOnly]  Hide the share control (used for shared previews).
+   */
+  constructor(scene, options = {}) {
+    super({
+      ...options,
+      uniqueId: ScenePreview.uniqueIdFor(scene),
+      window: { ...(options.window ?? {}), title: scene.name },
+    });
+    this.#scene = scene;
+  }
+
+  /** The uniqueId this Scene's preview window uses. */
+  static uniqueIdFor(scene) {
+    return String(scene.uuid).replace(/[^A-Za-z0-9]+/g, '-');
+  }
+
+  /** The application id this Scene's preview window is registered under. */
+  static idFor(scene) {
+    return ScenePreview.DEFAULT_OPTIONS.id.replace('{id}', ScenePreview.uniqueIdFor(scene));
+  }
+
+  /** @type {Scene} */
+  #scene;
+
+  /** @type {object|null} The composed view model. */
+  #model = null;
+
+  /** @type {Record<string, boolean>} */
+  #layers = {};
+
+  /** @type {string} Level id currently displayed, or "all". */
+  #level = 'all';
+
+  #scale = 1;
+
+  #tx = 0;
+
+  #ty = 0;
+
+  /** Bound listeners, kept so they can be detached on close. */
+  #onWheel = this.#handleWheel.bind(this);
+
+  #onPointerDown = this.#handlePointerDown.bind(this);
+
+  #onPointerMove = this.#handlePointerMove.bind(this);
+
+  #onPointerUp = this.#handlePointerUp.bind(this);
+
+  #drag = null;
+
+  /* -------------------------------------------- */
+
+  /** @override */
+  static DEFAULT_OPTIONS = {
+    id: 'csv-preview-{id}',
+    classes: ['scorpious187s', 'csv-preview'],
+    readOnly: false,
+    window: {
+      icon: 'fa-solid fa-map-location-dot',
+      resizable: true,
+      controls: [{
+        label: 'CSV.Share',
+        icon: 'fa-solid fa-eye',
+        action: 'share',
+        visible() {
+          return game.user.isGM && !this.options.readOnly;
+        },
+      }],
+    },
+    position: { width: 900, height: 700 },
+    actions: {
+      toggleLayer: ScenePreview.#onToggleLayer,
+      zoomIn: ScenePreview.#onZoomIn,
+      zoomOut: ScenePreview.#onZoomOut,
+      zoomFit: ScenePreview.#onZoomFit,
+      share: ScenePreview.#onShare,
+    },
+  };
+
+  /** @override */
+  static PARTS = {
+    main: { template: `modules/${MODULE_ID}/templates/scene-preview.hbs` },
+  };
+
+  /* -------------------------------------------- */
+  /*  Properties                                  */
+  /* -------------------------------------------- */
+
+  get scene() {
+    return this.#scene;
+  }
+
+  /** The layer toggles currently applied, for sharing. */
+  get layerState() {
+    return { ...this.#layers };
+  }
+
+  get level() {
+    return this.#level;
+  }
+
+  /* -------------------------------------------- */
+  /*  Rendering                                   */
+  /* -------------------------------------------- */
+
+  /**
+   * Compose the scene and settle the initial layer/level state.
+   *
+   * This runs from _prepareContext rather than _preFirstRender because
+   * ApplicationV2 prepares context *before* the first-render hook, so the model
+   * has to exist by then.
+   */
+  async #initializeModel() {
+    this.#model = await composeScene(this.#scene);
+
+    // Start from the user's remembered toggles, falling back to the defaults.
+    const stored = game.settings.get(MODULE_ID, SETTINGS.DEFAULT_LAYERS) ?? {};
+    for (const layer of LAYERS) {
+      this.#layers[layer.key] = typeof stored[layer.key] === 'boolean' ? stored[layer.key] : layer.def;
+    }
+    if (this.options.layers) Object.assign(this.#layers, this.options.layers);
+    if (this.options.level) this.#level = this.options.level;
+  }
+
+  /** @override */
+  async _prepareContext(options) {
+    if (!this.#model) await this.#initializeModel();
+    const model = this.#model;
+    const d = model.dimensions;
+    const counts = {
+      tiles: model.tiles.length,
+      tokens: model.tokens.length,
+      notes: model.notes.length,
+      lights: model.lights.length,
+      sounds: model.sounds.length,
+      walls: model.walls.length,
+      drawings: model.drawings.length,
+      regions: model.regions.length,
+    };
+
+    return {
+      model,
+      readOnly: !!this.options.readOnly,
+      isGM: game.user.isGM,
+      layers: LAYERS.map(layer => ({
+        ...layer,
+        label: game.i18n.localize(`CSV.Layers.${layer.key}`),
+        active: this.#layers[layer.key],
+        // Do not offer a toggle for something the scene does not contain.
+        available: this.#isLayerAvailable(layer.key),
+      })),
+      levels: model.levels.map(level => ({ ...level, selected: level.id === this.#level })),
+      showLevels: model.levels.length > 1,
+      currentLevel: this.#level,
+      stats: {
+        dimensions: `${d.sceneWidth} × ${d.sceneHeight}`,
+        grid: d.gridType === CONST.GRID_TYPES.GRIDLESS
+          ? game.i18n.localize('CSV.Gridless')
+          : `${d.gridSize}px · ${d.gridDistance} ${d.gridUnits}`,
+        counts: Object.entries(counts)
+          .filter(([, n]) => n > 0)
+          .map(([key, n]) => `${n} ${game.i18n.localize(`CSV.Layers.${key}`)}`)
+          .join(' · '),
+      },
+    };
+  }
+
+  #isLayerAvailable(key) {
+    const model = this.#model;
+    switch (key) {
+      case 'background': return model.levels.some(l => l.background.src);
+      case 'foreground': return model.levels.some(l => l.foreground.src);
+      case 'grid': return !!model.grid;
+      default: return (model[key]?.length ?? 0) > 0;
+    }
+  }
+
+  /** @inheritDoc */
+  async _onRender(context, options) {
+    await super._onRender(context, options);
+
+    // Family theming: paint the window with the lib's active theme.
+    game.modules.get(LIB_ID)?.api?.theming?.ThemeManager?.applyToElement(this.element, MODULE_ID);
+
+    const viewport = this.element.querySelector('.csv-viewport');
+    const stage = this.element.querySelector('.csv-stage');
+    if (!viewport || !stage) return;
+
+    this.#buildStage(stage);
+    this.#applyLayerVisibility();
+    this.#applyLevelVisibility();
+
+    viewport.addEventListener('wheel', this.#onWheel, { passive: false });
+    viewport.addEventListener('pointerdown', this.#onPointerDown);
+
+    // Fit once the element has a measurable size.
+    requestAnimationFrame(() => this.#fit());
+  }
+
+  /** @inheritDoc */
+  _onClose(options) {
+    const viewport = this.element?.querySelector('.csv-viewport');
+    viewport?.removeEventListener('wheel', this.#onWheel);
+    viewport?.removeEventListener('pointerdown', this.#onPointerDown);
+    window.removeEventListener('pointermove', this.#onPointerMove);
+    window.removeEventListener('pointerup', this.#onPointerUp);
+    super._onClose(options);
+  }
+
+  /* -------------------------------------------- */
+  /*  Stage construction                          */
+  /* -------------------------------------------- */
+
+  #buildStage(stage) {
+    const model = this.#model;
+    const d = model.dimensions;
+
+    stage.replaceChildren();
+    stage.style.width = `${d.width}px`;
+    stage.style.height = `${d.height}px`;
+    stage.style.backgroundColor = model.levels[0]?.color ?? '#999999';
+
+    const layerEls = {};
+    for (const { key } of LAYERS) {
+      const el = document.createElement('div');
+      el.className = 'csv-layer';
+      el.dataset.layer = key;
+      stage.append(el);
+      layerEls[key] = el;
+    }
+
+    const target = sceneRectOf(d);
+    const showHidden = game.user.isGM && game.settings.get(MODULE_ID, SETTINGS.SHOW_HIDDEN);
+
+    for (const level of model.levels) {
+      if (level.background.src) {
+        this.#appendTexture(layerEls.background, level.background.src, target, level.textures,
+          { levels: [level.id], tint: level.background.tint });
+      }
+      if (level.foreground.src) {
+        this.#appendTexture(layerEls.foreground, level.foreground.src, target, level.textures,
+          { levels: [level.id], tint: level.foreground.tint });
+      }
+    }
+
+    for (const tile of model.tiles) {
+      if (!tile.src || (tile.hidden && !showHidden)) continue;
+      this.#appendTexture(layerEls.tiles, tile.src, tile.rect, {
+        ...tile.texture,
+        rotation: tile.rotation,
+      }, {
+        levels: tile.levels,
+        tint: tile.texture.tint,
+        alpha: tile.alpha,
+        hidden: tile.hidden,
+        video: tile.video,
+      });
+    }
+
+    for (const token of model.tokens) {
+      if (token.hidden && !showHidden) continue;
+      this.#appendToken(layerEls.tokens, token);
+    }
+
+    for (const note of model.notes) this.#appendNote(layerEls.notes, note);
+
+    this.#buildSvgLayer(layerEls.drawings, d, svg => this.#drawDrawings(svg, model.drawings, showHidden));
+    this.#buildSvgLayer(layerEls.regions, d, svg => this.#drawRegions(svg, model.regions));
+    this.#buildSvgLayer(layerEls.lights, d, svg => this.#drawLights(svg, model.lights, showHidden));
+    this.#buildSvgLayer(layerEls.sounds, d, svg => this.#drawSounds(svg, model.sounds, showHidden));
+    this.#buildSvgLayer(layerEls.walls, d, svg => this.#drawWalls(svg, model.walls));
+    if (model.grid) this.#buildSvgLayer(layerEls.grid, d, svg => this.#drawGrid(svg, model.grid));
+  }
+
+  /**
+   * Append an image or video fitted into a target rect exactly the way the
+   * canvas would fit it.
+   */
+  #appendTexture(layer, src, target, cfg, { levels = [], tint = '#ffffff', alpha = 1, hidden = false, video = false } = {}) {
+    const isVideoSrc = video || /\.(mp4|webm|m4v|ogv)(\?.*)?$/i.test(src);
+    const el = document.createElement(isVideoSrc ? 'video' : 'img');
+    el.className = 'csv-texture';
+    el.dataset.levels = levels.join(' ');
+    if (alpha !== 1) el.style.opacity = String(alpha);
+    if (hidden) el.classList.add('csv-hidden-placeable');
+
+    if (isVideoSrc) {
+      el.muted = true;
+      el.loop = true;
+      el.autoplay = true;
+      el.playsInline = true;
+      el.addEventListener('loadedmetadata', () => {
+        applyTextureFit(el, el.videoWidth, el.videoHeight, target, cfg);
+        this.#applyTint(layer, el, src, tint);
+      }, { once: true });
+    } else {
+      el.decoding = 'async';
+      el.addEventListener('load', () => {
+        applyTextureFit(el, el.naturalWidth, el.naturalHeight, target, cfg);
+        this.#applyTint(layer, el, src, tint);
+      }, { once: true });
+    }
+
+    el.src = src;
+    layer.append(el);
+    return el;
+  }
+
+  /**
+   * PIXI tints multiply the texture by a colour. Reproduce that with a masked
+   * overlay in multiply blend mode, matched to the image's fitted geometry.
+   */
+  #applyTint(layer, el, src, tint) {
+    if (!tint || tint.toLowerCase() === '#ffffff') return;
+    const overlay = document.createElement('div');
+    overlay.className = 'csv-tint';
+    for (const prop of ['left', 'top', 'width', 'height', 'transform', 'transformOrigin']) {
+      overlay.style[prop] = el.style[prop];
+    }
+    overlay.style.backgroundColor = tint;
+    overlay.style.maskImage = `url("${src}")`;
+    overlay.style.webkitMaskImage = `url("${src}")`;
+    overlay.dataset.levels = el.dataset.levels;
+    // The overlay is created on image load, long after the level filter ran, so
+    // inherit whatever visibility the image it tints currently has.
+    overlay.style.display = el.style.display;
+    layer.append(overlay);
+  }
+
+  #appendToken(layer, token) {
+    const wrapper = document.createElement('div');
+    wrapper.className = `csv-token csv-disposition-${token.disposition}`;
+    wrapper.dataset.levels = token.levels.join(' ');
+    wrapper.style.left = `${token.rect.x}px`;
+    wrapper.style.top = `${token.rect.y}px`;
+    wrapper.style.width = `${token.rect.width}px`;
+    wrapper.style.height = `${token.rect.height}px`;
+    if (token.alpha !== 1) wrapper.style.opacity = String(token.alpha);
+    if (token.hidden) wrapper.classList.add('csv-hidden-placeable');
+    if (token.name) wrapper.dataset.tooltip = token.name;
+
+    if (token.ring) {
+      const ring = document.createElement('div');
+      ring.className = 'csv-token-ring';
+      if (token.ring.background) ring.style.backgroundColor = token.ring.background;
+      if (token.ring.color) ring.style.borderColor = token.ring.color;
+      wrapper.append(ring);
+    }
+
+    if (token.src) {
+      const isVideoSrc = token.video;
+      const art = document.createElement(isVideoSrc ? 'video' : 'img');
+      art.className = 'csv-token-art';
+      if (isVideoSrc) {
+        art.muted = true;
+        art.loop = true;
+        art.autoplay = true;
+        art.playsInline = true;
+      }
+      // The token's own rect is the fit target; the texture config positions art
+      // inside it exactly as TokenMesh would.
+      const target = { x: 0, y: 0, width: token.rect.width, height: token.rect.height };
+      const cfg = { ...token.texture, rotation: 0 };
+      if (token.ring) {
+        cfg.scaleX *= token.ring.subjectScale;
+        cfg.scaleY *= token.ring.subjectScale;
+      }
+      const fit = () => applyTextureFit(art, art.naturalWidth || art.videoWidth,
+        art.naturalHeight || art.videoHeight, target, cfg);
+      art.addEventListener(isVideoSrc ? 'loadedmetadata' : 'load', fit, { once: true });
+      art.src = token.src;
+      wrapper.append(art);
+    }
+
+    if (token.rotation) wrapper.style.transform = `rotate(${token.rotation}deg)`;
+    layer.append(wrapper);
+  }
+
+  #appendNote(layer, note) {
+    const wrapper = document.createElement('div');
+    wrapper.className = `csv-note csv-note-${note.textAnchor}`;
+    wrapper.dataset.levels = note.levels.join(' ');
+    wrapper.style.left = `${note.x}px`;
+    wrapper.style.top = `${note.y}px`;
+    wrapper.style.setProperty('--csv-note-size', `${note.size}px`);
+
+    const icon = document.createElement('div');
+    icon.className = 'csv-note-icon';
+    icon.style.width = `${note.size}px`;
+    icon.style.height = `${note.size}px`;
+    if (note.src) {
+      icon.style.backgroundImage = `url("${note.src}")`;
+      if (note.tint && note.tint.toLowerCase() !== '#ffffff') icon.style.backgroundColor = note.tint;
+    } else {
+      icon.classList.add('csv-note-default');
+    }
+    wrapper.append(icon);
+
+    if (note.text) {
+      const label = document.createElement('span');
+      label.className = 'csv-note-label';
+      label.textContent = note.text;
+      label.style.fontSize = `${note.fontSize}px`;
+      label.style.color = note.textColor;
+      if (note.fontFamily) label.style.fontFamily = note.fontFamily;
+      wrapper.append(label);
+    }
+
+    layer.append(wrapper);
+  }
+
+  /* -------------------------------------------- */
+  /*  SVG layers                                  */
+  /* -------------------------------------------- */
+
+  #buildSvgLayer(layer, d, draw) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${d.width} ${d.height}`);
+    svg.setAttribute('width', String(d.width));
+    svg.setAttribute('height', String(d.height));
+    svg.classList.add('csv-svg');
+    draw(svg);
+    layer.append(svg);
+  }
+
+  #drawWalls(svg, walls) {
+    for (const wall of walls) {
+      const [x0, y0, x1, y1] = wall.c;
+      const line = document.createElementNS(SVG_NS, 'line');
+      line.setAttribute('x1', x0);
+      line.setAttribute('y1', y0);
+      line.setAttribute('x2', x1);
+      line.setAttribute('y2', y1);
+      line.setAttribute('stroke', WALL_COLORS[wall.kind] ?? WALL_COLORS.normal);
+      line.setAttribute('stroke-width', '3');
+      line.setAttribute('stroke-linecap', 'round');
+      line.setAttribute('vector-effect', 'non-scaling-stroke');
+      if (wall.kind === 'secret' || wall.kind === 'invisible') line.setAttribute('stroke-dasharray', '8 6');
+      if (wall.levels.length) line.dataset.levels = wall.levels.join(' ');
+      svg.append(line);
+    }
+  }
+
+  #drawLights(svg, lights, showHidden) {
+    for (const light of lights) {
+      if (light.hidden && !showHidden) continue;
+      const radius = Math.max(light.dim, light.bright);
+      if (!radius) continue;
+      const circle = document.createElementNS(SVG_NS, 'circle');
+      circle.setAttribute('cx', light.x);
+      circle.setAttribute('cy', light.y);
+      circle.setAttribute('r', radius);
+      circle.setAttribute('fill', light.color);
+      circle.setAttribute('fill-opacity', String(Math.min(0.35, light.alpha)));
+      circle.setAttribute('stroke', light.color);
+      circle.setAttribute('stroke-opacity', '0.8');
+      circle.setAttribute('stroke-width', '2');
+      circle.setAttribute('vector-effect', 'non-scaling-stroke');
+      if (light.hidden) circle.setAttribute('stroke-dasharray', '6 6');
+      if (light.levels.length) circle.dataset.levels = light.levels.join(' ');
+      svg.append(circle);
+    }
+  }
+
+  #drawSounds(svg, sounds, showHidden) {
+    for (const sound of sounds) {
+      if ((sound.hidden && !showHidden) || !sound.radius) continue;
+      const circle = document.createElementNS(SVG_NS, 'circle');
+      circle.setAttribute('cx', sound.x);
+      circle.setAttribute('cy', sound.y);
+      circle.setAttribute('r', sound.radius);
+      circle.setAttribute('fill', 'none');
+      circle.setAttribute('stroke', '#66ccff');
+      circle.setAttribute('stroke-width', '2');
+      circle.setAttribute('stroke-dasharray', '10 8');
+      circle.setAttribute('vector-effect', 'non-scaling-stroke');
+      if (sound.levels.length) circle.dataset.levels = sound.levels.join(' ');
+      svg.append(circle);
+    }
+  }
+
+  #drawDrawings(svg, drawings, showHidden) {
+    for (const drawing of drawings) {
+      if (drawing.hidden && !showHidden) continue;
+      const group = document.createElementNS(SVG_NS, 'g');
+      if (drawing.levels.length) group.dataset.levels = drawing.levels.join(' ');
+      if (drawing.rotation) {
+        const cx = drawing.x + (drawing.width / 2);
+        const cy = drawing.y + (drawing.height / 2);
+        group.setAttribute('transform', `rotate(${drawing.rotation} ${cx} ${cy})`);
+      }
+
+      let shape = null;
+      switch (drawing.type) {
+        case 'ellipse':
+          shape = document.createElementNS(SVG_NS, 'ellipse');
+          shape.setAttribute('cx', drawing.x + (drawing.width / 2));
+          shape.setAttribute('cy', drawing.y + (drawing.height / 2));
+          shape.setAttribute('rx', Math.abs(drawing.width / 2));
+          shape.setAttribute('ry', Math.abs(drawing.height / 2));
+          break;
+        case 'circle':
+          shape = document.createElementNS(SVG_NS, 'circle');
+          shape.setAttribute('cx', drawing.x + drawing.radius);
+          shape.setAttribute('cy', drawing.y + drawing.radius);
+          shape.setAttribute('r', drawing.radius);
+          break;
+        case 'polygon': {
+          if (drawing.points.length < 4) break;
+          shape = document.createElementNS(SVG_NS, 'polyline');
+          const pts = [];
+          for (let i = 0; i < drawing.points.length; i += 2) {
+            pts.push(`${drawing.x + drawing.points[i]},${drawing.y + drawing.points[i + 1]}`);
+          }
+          shape.setAttribute('points', pts.join(' '));
+          break;
+        }
+        default:
+          shape = document.createElementNS(SVG_NS, 'rect');
+          shape.setAttribute('x', drawing.x);
+          shape.setAttribute('y', drawing.y);
+          shape.setAttribute('width', Math.abs(drawing.width));
+          shape.setAttribute('height', Math.abs(drawing.height));
+          break;
+      }
+
+      if (shape) {
+        shape.setAttribute('fill', drawing.fill ?? 'none');
+        if (drawing.fill) shape.setAttribute('fill-opacity', String(drawing.fillAlpha));
+        shape.setAttribute('stroke', drawing.stroke ?? 'none');
+        if (drawing.stroke) {
+          shape.setAttribute('stroke-width', String(drawing.strokeWidth));
+          shape.setAttribute('stroke-opacity', String(drawing.strokeAlpha));
+          shape.setAttribute('stroke-linejoin', 'round');
+        }
+        group.append(shape);
+      }
+
+      if (drawing.text) {
+        const text = document.createElementNS(SVG_NS, 'text');
+        text.setAttribute('x', drawing.x + (drawing.width / 2));
+        text.setAttribute('y', drawing.y + (drawing.height / 2));
+        text.setAttribute('text-anchor', 'middle');
+        text.setAttribute('dominant-baseline', 'middle');
+        text.setAttribute('fill', drawing.textColor);
+        text.setAttribute('fill-opacity', String(drawing.textAlpha));
+        text.setAttribute('font-size', String(drawing.fontSize));
+        if (drawing.fontFamily) text.setAttribute('font-family', drawing.fontFamily);
+        text.textContent = drawing.text;
+        group.append(text);
+      }
+
+      svg.append(group);
+    }
+  }
+
+  #drawRegions(svg, regions) {
+    for (const region of regions) {
+      const group = document.createElementNS(SVG_NS, 'g');
+      if (region.levels.length) group.dataset.levels = region.levels.join(' ');
+      if (region.name) {
+        const title = document.createElementNS(SVG_NS, 'title');
+        title.textContent = region.name;
+        group.append(title);
+      }
+
+      for (const shape of region.shapes) {
+        let el = null;
+        switch (shape.type) {
+          case 'circle':
+            el = document.createElementNS(SVG_NS, 'circle');
+            el.setAttribute('cx', shape.x);
+            el.setAttribute('cy', shape.y);
+            el.setAttribute('r', shape.radius);
+            break;
+          case 'ellipse':
+            el = document.createElementNS(SVG_NS, 'ellipse');
+            el.setAttribute('cx', shape.x);
+            el.setAttribute('cy', shape.y);
+            el.setAttribute('rx', shape.radiusX);
+            el.setAttribute('ry', shape.radiusY);
+            if (shape.rotation) el.setAttribute('transform', `rotate(${shape.rotation} ${shape.x} ${shape.y})`);
+            break;
+          case 'polygon': {
+            if (shape.points.length < 6) break;
+            el = document.createElementNS(SVG_NS, 'polygon');
+            const pts = [];
+            for (let i = 0; i < shape.points.length; i += 2) {
+              pts.push(`${shape.points[i]},${shape.points[i + 1]}`);
+            }
+            el.setAttribute('points', pts.join(' '));
+            break;
+          }
+          case 'rectangle': {
+            el = document.createElementNS(SVG_NS, 'rect');
+            el.setAttribute('x', shape.x);
+            el.setAttribute('y', shape.y);
+            el.setAttribute('width', shape.width);
+            el.setAttribute('height', shape.height);
+            if (shape.rotation) {
+              const px = shape.x + (shape.anchorX * shape.width);
+              const py = shape.y + (shape.anchorY * shape.height);
+              el.setAttribute('transform', `rotate(${shape.rotation} ${px} ${py})`);
+            }
+            break;
+          }
+          default:
+            // v14 also defines emanation, cone, ring, line and token shapes.
+            // Those are derived from other placeables or need geometry we do not
+            // reproduce here; skip them rather than drawing something wrong.
+            break;
+        }
+        if (!el) continue;
+        // Holes read as cut-outs; approximate with a darker, hatched fill.
+        el.setAttribute('fill', shape.hole ? '#000000' : region.color);
+        el.setAttribute('fill-opacity', shape.hole ? '0.45' : '0.25');
+        el.setAttribute('stroke', region.color);
+        el.setAttribute('stroke-width', '2');
+        el.setAttribute('vector-effect', 'non-scaling-stroke');
+        group.append(el);
+      }
+      svg.append(group);
+    }
+  }
+
+  #drawGrid(svg, grid) {
+    // One path for the whole grid — thousands of separate polygons would be far
+    // heavier than a single geometry string.
+    const commands = [];
+    for (const polygon of grid.polygons) {
+      commands.push(`M${polygon.map(([x, y]) => `${x},${y}`).join('L')}Z`);
+    }
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', commands.join(''));
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', grid.color);
+    path.setAttribute('stroke-opacity', String(grid.alpha));
+    path.setAttribute('stroke-width', String(grid.thickness));
+    svg.append(path);
+  }
+
+  /* -------------------------------------------- */
+  /*  Layer and level visibility                  */
+  /* -------------------------------------------- */
+
+  #applyLayerVisibility() {
+    for (const key of LAYER_KEYS) {
+      const el = this.element.querySelector(`.csv-layer[data-layer="${key}"]`);
+      if (el) el.style.display = this.#layers[key] ? '' : 'none';
+      const button = this.element.querySelector(`[data-action="toggleLayer"][data-layer="${key}"]`);
+      button?.classList.toggle('active', !!this.#layers[key]);
+      button?.setAttribute('aria-pressed', String(!!this.#layers[key]));
+    }
+  }
+
+  #applyLevelVisibility() {
+    const current = this.#level;
+    for (const el of this.element.querySelectorAll('[data-levels]')) {
+      const levels = el.dataset.levels;
+      // An empty list means the placeable exists on every level.
+      const visible = (current === 'all') || !levels || levels.split(' ').includes(current);
+      el.style.display = visible ? '' : 'none';
+    }
+  }
+
+  /* -------------------------------------------- */
+  /*  Pan and zoom                                */
+  /* -------------------------------------------- */
+
+  #applyTransform() {
+    const stage = this.element?.querySelector('.csv-stage');
+    if (!stage) return;
+    stage.style.transform = `translate(${this.#tx}px, ${this.#ty}px) scale(${this.#scale})`;
+    const readout = this.element.querySelector('.csv-zoom-value');
+    if (readout) readout.textContent = `${Math.round(this.#scale * 100)}%`;
+  }
+
+  #setZoom(scale, pivot) {
+    const next = Math.clamp(scale, ZOOM.MIN, ZOOM.MAX);
+    if (pivot) {
+      // Keep the pivot point stationary in viewport coordinates.
+      const ratio = next / this.#scale;
+      this.#tx = pivot.x - ((pivot.x - this.#tx) * ratio);
+      this.#ty = pivot.y - ((pivot.y - this.#ty) * ratio);
+    }
+    this.#scale = next;
+    this.#applyTransform();
+  }
+
+  #fit() {
+    const viewport = this.element?.querySelector('.csv-viewport');
+    if (!viewport) return;
+    const { width, height } = viewport.getBoundingClientRect();
+    if (!width || !height) return;
+
+    // Fit the map itself, not the padded canvas — padding is dead space.
+    const rect = sceneRectOf(this.#model.dimensions);
+    const scale = Math.clamp(Math.min(width / rect.width, height / rect.height) * 0.98, ZOOM.MIN, ZOOM.MAX);
+    this.#scale = scale;
+    this.#tx = (width / 2) - ((rect.x + (rect.width / 2)) * scale);
+    this.#ty = (height / 2) - ((rect.y + (rect.height / 2)) * scale);
+    this.#applyTransform();
+  }
+
+  #handleWheel(event) {
+    event.preventDefault();
+    const viewport = event.currentTarget.getBoundingClientRect();
+    const pivot = { x: event.clientX - viewport.left, y: event.clientY - viewport.top };
+    const factor = event.deltaY < 0 ? ZOOM.STEP : 1 / ZOOM.STEP;
+    this.#setZoom(this.#scale * factor, pivot);
+  }
+
+  #handlePointerDown(event) {
+    if (event.button !== 0 && event.button !== 1) return;
+    event.preventDefault();
+    this.#drag = { x: event.clientX, y: event.clientY, tx: this.#tx, ty: this.#ty };
+    this.element.querySelector('.csv-viewport')?.classList.add('csv-panning');
+    window.addEventListener('pointermove', this.#onPointerMove);
+    window.addEventListener('pointerup', this.#onPointerUp);
+  }
+
+  #handlePointerMove(event) {
+    if (!this.#drag) return;
+    this.#tx = this.#drag.tx + (event.clientX - this.#drag.x);
+    this.#ty = this.#drag.ty + (event.clientY - this.#drag.y);
+    this.#applyTransform();
+  }
+
+  #handlePointerUp() {
+    this.#drag = null;
+    this.element?.querySelector('.csv-viewport')?.classList.remove('csv-panning');
+    window.removeEventListener('pointermove', this.#onPointerMove);
+    window.removeEventListener('pointerup', this.#onPointerUp);
+  }
+
+  /* -------------------------------------------- */
+  /*  Actions                                     */
+  /* -------------------------------------------- */
+
+  static #onToggleLayer(event, target) {
+    const key = target.dataset.layer;
+    if (!key) return;
+    this.#layers[key] = !this.#layers[key];
+    this.#applyLayerVisibility();
+    this.#applyLevelVisibility();
+    game.settings.set(MODULE_ID, SETTINGS.DEFAULT_LAYERS, { ...this.#layers });
+  }
+
+  static #onZoomIn() {
+    this.#setZoom(this.#scale * ZOOM.STEP, this.#viewportCenter());
+  }
+
+  static #onZoomOut() {
+    this.#setZoom(this.#scale / ZOOM.STEP, this.#viewportCenter());
+  }
+
+  static #onZoomFit() {
+    this.#fit();
+  }
+
+  #viewportCenter() {
+    const viewport = this.element?.querySelector('.csv-viewport');
+    if (!viewport) return null;
+    const { width, height } = viewport.getBoundingClientRect();
+    return { x: width / 2, y: height / 2 };
+  }
+
+  static #onShare() {
+    if (!game.user.isGM) return;
+    const includeLayers = game.settings.get(MODULE_ID, SETTINGS.SHARE_LAYERS);
+    game.socket.emit(SOCKET, {
+      type: SOCKET_TYPES.SHARE,
+      uuid: this.#scene.uuid,
+      layers: includeLayers ? this.layerState : null,
+      level: includeLayers ? this.#level : null,
+    });
+    ui.notifications.info(game.i18n.format('CSV.Shared', { name: this.#scene.name }));
+  }
+
+  /* -------------------------------------------- */
+  /*  Listeners                                   */
+  /* -------------------------------------------- */
+
+  /** @inheritDoc */
+  _attachPartListeners(partId, element, options) {
+    super._attachPartListeners(partId, element, options);
+    element.querySelector('.csv-level-select')?.addEventListener('change', event => {
+      this.#level = event.currentTarget.value;
+      this.#applyLevelVisibility();
+    });
+  }
+}
