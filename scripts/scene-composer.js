@@ -29,6 +29,24 @@ export function isVideo(src) {
 }
 
 /**
+ * Normalise a colour to a CSS string.
+ *
+ * ColorField#initialize hands back a Color instance (which extends Number), not
+ * a string, so anything reading these straight out of a document gets an object.
+ * An invalid Color stringifies to "", which falls back here.
+ *
+ * @param {Color|string|number|null|undefined} value
+ * @param {string|null} [fallback]
+ * @returns {string|null}
+ */
+function readColor(value, fallback = null) {
+  if (value === null || value === undefined || value === '') return fallback;
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number') return foundry.utils.Color.from(value).css || fallback;
+  return value.css || String(value) || fallback;
+}
+
+/**
  * A texture placement config, normalised across the several shapes Foundry uses
  * for it (Level#textures, TextureData on tiles/tokens/notes).
  */
@@ -42,7 +60,7 @@ function readTextureConfig(tex = {}) {
     scaleX: tex.scaleX ?? 1,
     scaleY: tex.scaleY ?? 1,
     rotation: tex.rotation ?? 0,
-    tint: tex.tint ?? '#ffffff',
+    tint: readColor(tex.tint, '#ffffff'),
   };
 }
 
@@ -95,14 +113,14 @@ function composeLevels(scene) {
           bottom: level.elevation?.bottom ?? 0,
           top: level.elevation?.top ?? null,
         },
-        color: level.background?.color ?? '#999999',
+        color: readColor(level.background?.color, '#999999'),
         background: {
           src: level.background?.src ?? null,
-          tint: level.background?.tint ?? '#ffffff',
+          tint: readColor(level.background?.tint, '#ffffff'),
         },
         foreground: {
           src: level.foreground?.src ?? null,
-          tint: level.foreground?.tint ?? '#ffffff',
+          tint: readColor(level.foreground?.tint, '#ffffff'),
         },
         textures: readTextureConfig(level.textures),
       }));
@@ -117,8 +135,8 @@ function composeLevels(scene) {
     name: scene.name,
     sort: 0,
     elevation: { bottom: 0, top: src.foregroundElevation ?? null },
-    color: src.backgroundColor ?? '#999999',
-    background: { src: bg.src ?? null, tint: bg.tint ?? '#ffffff' },
+    color: readColor(src.backgroundColor, '#999999'),
+    background: { src: bg.src ?? null, tint: readColor(bg.tint, '#ffffff') },
     foreground: { src: typeof fg === 'string' ? fg : (fg?.src ?? null), tint: '#ffffff' },
     textures: readTextureConfig(bg),
   }];
@@ -177,8 +195,8 @@ function composeTokens(scene) {
         elevation: token.elevation ?? 0,
         disposition: dispositionClass[token.disposition] ?? 'neutral',
         ring: ring.enabled ? {
-          color: ring.colors?.ring || null,
-          background: ring.colors?.background || null,
+          color: readColor(ring.colors?.ring),
+          background: readColor(ring.colors?.background),
           subjectScale: ring.subject?.scale ?? 1,
         } : null,
         texture: readTextureConfig(token.texture),
@@ -208,9 +226,9 @@ function composeNotes(scene) {
     y: note.y,
     fontSize: note.fontSize ?? 32,
     fontFamily: note.fontFamily || null,
-    textColor: note.textColor ?? '#ffffff',
+    textColor: readColor(note.textColor, '#ffffff'),
     textAnchor: anchorClass[note.textAnchor] ?? 'bottom',
-    tint: note.texture?.tint ?? '#ffffff',
+    tint: readColor(note.texture?.tint, '#ffffff'),
     levels: readLevels(note),
   }));
 }
@@ -224,7 +242,7 @@ function composeLights(scene, distancePixels) {
       y: light.y,
       dim: (cfg.dim ?? 0) * distancePixels,
       bright: (cfg.bright ?? 0) * distancePixels,
-      color: cfg.color || '#ffffff',
+      color: readColor(cfg.color, '#ffffff'),
       alpha: cfg.alpha ?? 0.5,
       angle: cfg.angle ?? 360,
       rotation: light.rotation ?? 0,
@@ -283,15 +301,15 @@ function composeDrawings(scene) {
         radius: shape.radius ?? 0,
         points: shape.points ?? [],
         rotation: drawing.rotation ?? 0,
-        fill: drawing.fillType === fillTypes.NONE ? null : (drawing.fillColor || '#ffffff'),
+        fill: drawing.fillType === fillTypes.NONE ? null : readColor(drawing.fillColor, '#ffffff'),
         fillAlpha: drawing.fillAlpha ?? 0.5,
-        stroke: drawing.strokeWidth > 0 ? (drawing.strokeColor || '#ffffff') : null,
+        stroke: drawing.strokeWidth > 0 ? readColor(drawing.strokeColor, '#ffffff') : null,
         strokeWidth: drawing.strokeWidth ?? 0,
         strokeAlpha: drawing.strokeAlpha ?? 1,
         text: drawing.text || '',
         fontSize: drawing.fontSize ?? 48,
         fontFamily: drawing.fontFamily || null,
-        textColor: drawing.textColor ?? '#ffffff',
+        textColor: readColor(drawing.textColor, '#ffffff'),
         textAlpha: drawing.textAlpha ?? 1,
         hidden: !!drawing.hidden,
         levels: readLevels(drawing),
@@ -303,7 +321,7 @@ function composeRegions(scene) {
   return [...(scene.regions ?? [])].map(region => ({
     id: region.id,
     name: region.name,
-    color: region.color || '#ffffff',
+    color: readColor(region.color, '#ffffff'),
     shapes: [...(region.shapes ?? [])].map(shape => ({
       type: shape.type,
       hole: !!shape.hole,
@@ -355,7 +373,7 @@ function composeGrid(scene, dimensions) {
 
   return {
     polygons,
-    color: scene.grid.color ?? '#000000',
+    color: readColor(scene.grid.color, '#000000'),
     alpha: scene.grid.alpha ?? 0.2,
     thickness: scene.grid.thickness ?? 1,
   };
