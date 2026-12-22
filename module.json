@@ -1,7 +1,7 @@
 {
   "id": "scorpious187s-compendium-scene-viewer",
   "title": "Scorpious187's Compendium Scene Viewer",
-  "description": "Preview a compendium Scene without importing it. Composites the real scene the way the canvas would — every Level's background and foreground, tiles, tokens, drawings, notes, lights, sounds, walls and regions — in a pan/zoom window with per-layer toggles. GMs can share the preview with players.",
+  "description": "Preview a compendium Scene without importing it. Composites the real scene the way the canvas would — every Level's background and foreground, tiles, tokens, drawings, notes, lights, sounds, walls and regions — in a pan/zoom window with per-layer toggles. For GMs only.",
   "version": "0.1.0",
   "compatibility": {
     "minimum": "14",
@@ -32,7 +32,6 @@
       }
     ]
   },
-  "socket": true,
   "authors": [
     {
       "name": "Scorpious187",

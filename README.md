@@ -6,8 +6,10 @@ actual scene, not just its background image.
 Right-click any Scene in an open compendium and choose **Preview Scene**. The
 window composites the entry the way the canvas would: every Level's background
 and foreground, tiles, tokens, drawings, notes, lights, ambient sounds, walls
-and regions, each on its own toggleable layer, in a pan/zoom viewport. Nothing
-is written to your world.
+and regions, each on its own toggleable layer, in a pan/zoom viewport. Previewing
+writes nothing to your world.
+
+The previewer is for GMs only. Players get no menu entry and cannot open it.
 
 Foundry VTT **v14**. Requires
 [Scorpious187's Module Library](https://github.com/nscarpinatodev/scorpious187s-lib)
@@ -31,10 +33,28 @@ Foundry VTT **v14**. Requires
   instead of rendering as a broken image.
 - **Grid overlay for any grid type.** Square and both hex orientations are drawn
   from the scene's own grid object, so they line up exactly.
-- **Show to players.** GMs get a share control; connected players open the same
-  preview. Players who cannot see the compendium get a clear notice instead of a
-  broken window.
-- **Hidden placeables are GM-only**, drawn dimmed with a dashed outline.
+- **Hidden placeables included**, drawn dimmed with a dashed outline.
+- **Import Scene.** A toolbar button imports the scene you are looking at, exactly
+  as the compendium's own Import Entry would.
+- **Lighting preview.** See the scene at any darkness level, starting from its own,
+  lit by its lights and by lights its tokens carry. Walls, doors, cones and
+  activation ranges are respected. It is an approximation: lights are not animated.
+- **Missing image warning.** Art that cannot be loaded is outlined in red where it
+  should be, and the footer counts it and lists the file paths on hover.
+
+## Player access to Scene compendiums
+
+By default the module keeps players out of every Scene compendium in the world, by
+setting its ownership to None for players and trusted players. Foundry then hides
+the compendium from them and refuses to open it.
+
+- This changes your world's compendium configuration. The previous ownership is
+  remembered, and put back if you turn the setting off.
+- Turn the setting off *before* disabling the module, or the compendiums stay closed.
+- Scenes inside Adventure compendiums are not covered.
+- Foundry's server does not itself check compendium ownership when asked for a
+  document, so this does not stop a player who scripts requests from the browser
+  console.
 
 ## Controls
 
@@ -45,16 +65,16 @@ Foundry VTT **v14**. Requires
 | Fit to window | Toolbar fit button |
 | Toggle a layer | Toolbar layer buttons |
 | Switch level | Toolbar level picker (multi-level scenes only) |
-| Show to players | Window header, GM only |
+| Preview lighting | Toolbar moon button, then the darkness slider |
+| Import the scene | Toolbar import button |
 
 ## Settings
 
 - **Close Previous Preview** *(client)* — close any open preview when opening a
   new one.
-- **Show Hidden Placeables** *(client, GM)* — include hidden tokens, tiles and
-  lights, drawn dimmed. Players never see hidden placeables regardless.
-- **Share Layer Selection** *(world)* — when a GM shares a preview, open it on
-  players' screens with the GM's layer toggles and level rather than their own.
+- **Show Hidden Placeables** *(client)* — include hidden tokens, tiles and
+  lights, drawn dimmed.
+- **Keep Players Out of Scene Compendiums** *(world)* — on by default; see above.
 
 ## API
 
@@ -64,7 +84,7 @@ const scene = await game.packs.get('my-module.maps').getDocument(sceneId);
 await api.openPreview(scene);
 ```
 
-`openPreview(scene, {readOnly, layers, level})` works on any prepared Scene
+`openPreview(scene, {layers, level})` works on any prepared Scene
 document, compendium or world.
 
 ## Notes on v14

@@ -1,11 +1,15 @@
 {
   "CSV.PreviewScene": "Preview Scene",
-  "CSV.Share": "Show to Players",
-  "CSV.Shared": "Shared a preview of \"{name}\" with connected players.",
-  "CSV.ShareUnavailable": "A scene preview was shared with you, but you do not have access to its compendium.",
   "CSV.LoadFailed": "That scene could not be loaded from its compendium.",
+  "CSV.ImportScene": "Import Scene",
+  "CSV.ImportFailed": "That scene could not be imported.",
+  "CSV.MissingImages": "Missing images: {count}",
+  "CSV.PacksClosed": "Scene compendiums closed to players: {count}",
+  "CSV.PacksRestored": "Scene compendiums returned to their previous player access: {count}",
+  "CSV.PacksFailed": "Player access to Scene compendiums could not be changed.",
   "CSV.Level": "Level",
   "CSV.AllLevels": "All Levels",
+  "CSV.Darkness": "Darkness",
   "CSV.Gridless": "Gridless",
   "CSV.ZoomIn": "Zoom In",
   "CSV.ZoomOut": "Zoom Out",
@@ -17,6 +21,7 @@
   "CSV.Layers.tokens": "Tokens",
   "CSV.Layers.notes": "Notes",
   "CSV.Layers.lights": "Lights",
+  "CSV.Layers.lighting": "Lighting Preview",
   "CSV.Layers.sounds": "Sounds",
   "CSV.Layers.walls": "Walls",
   "CSV.Layers.drawings": "Drawings",
@@ -26,7 +31,7 @@
   "CSV.Settings.ClosePrevious": "Close Previous Preview",
   "CSV.Settings.ClosePreviousHint": "Close any open scene preview when a new one is opened.",
   "CSV.Settings.ShowHidden": "Show Hidden Placeables",
-  "CSV.Settings.ShowHiddenHint": "As a GM, include hidden tokens, tiles and lights in the preview, drawn dimmed with a dashed outline. Players never see hidden placeables.",
-  "CSV.Settings.ShareLayers": "Share Layer Selection",
-  "CSV.Settings.ShareLayersHint": "When a GM shows a preview to players, open it with the GM's current layer toggles and level rather than each player's own defaults."
+  "CSV.Settings.ShowHiddenHint": "Include hidden tokens, tiles and lights in the preview, drawn dimmed with a dashed outline.",
+  "CSV.Settings.LockPacks": "Keep Players Out of Scene Compendiums",
+  "CSV.Settings.LockPacksHint": "Sets the ownership of every Scene compendium so that only GMs can see and open it, including any added later. Turn this off to put back the ownership each one had before. Turn it off before disabling this module, or the compendiums stay closed."
 }

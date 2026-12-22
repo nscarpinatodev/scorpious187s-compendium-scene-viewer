@@ -1,11 +1,18 @@
 import { MODULE_ID, SETTINGS, LAYERS } from './constants.js';
+import { syncPackAccess } from './pack-access.js';
 
+/**
+ * Every client registers these, because world settings are sent to all of them, but
+ * only GMs are shown any. Needs game.user, so not before the setup hook.
+ */
 export function registerSettings() {
+  const config = game.user.isGM;
+
   game.settings.register(MODULE_ID, SETTINGS.CLOSE_PREVIOUS, {
     name: 'CSV.Settings.ClosePrevious',
     hint: 'CSV.Settings.ClosePreviousHint',
     scope: 'client',
-    config: true,
+    config,
     type: Boolean,
     default: true,
   });
@@ -14,18 +21,27 @@ export function registerSettings() {
     name: 'CSV.Settings.ShowHidden',
     hint: 'CSV.Settings.ShowHiddenHint',
     scope: 'client',
-    config: true,
+    config,
     type: Boolean,
     default: true,
   });
 
-  game.settings.register(MODULE_ID, SETTINGS.SHARE_LAYERS, {
-    name: 'CSV.Settings.ShareLayers',
-    hint: 'CSV.Settings.ShareLayersHint',
+  game.settings.register(MODULE_ID, SETTINGS.LOCK_PACKS, {
+    name: 'CSV.Settings.LockPacks',
+    hint: 'CSV.Settings.LockPacksHint',
     scope: 'world',
-    config: true,
+    config,
     type: Boolean,
     default: true,
+    onChange: () => syncPackAccess(),
+  });
+
+  // The ownership each closed compendium had before, so it can be put back.
+  game.settings.register(MODULE_ID, SETTINGS.PACK_BACKUP, {
+    scope: 'world',
+    config: false,
+    type: Object,
+    default: {},
   });
 
   // Remembered layer toggles, written whenever the user flips one.

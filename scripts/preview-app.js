@@ -1,5 +1,6 @@
-import { MODULE_ID, LIB_ID, SETTINGS, SOCKET, SOCKET_TYPES, LAYERS, LAYER_KEYS, ZOOM } from './constants.js';
+import { MODULE_ID, LIB_ID, SETTINGS, LAYERS, LAYER_KEYS, ZOOM } from './constants.js';
 import { composeScene, sceneRectOf, applyTextureFit } from './scene-composer.js';
+import { LightingOverlay } from './lighting.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -20,13 +21,13 @@ const WALL_COLORS = {
  *
  * The window is deliberately dumb about where the Scene came from: it takes a
  * fully prepared Scene document, so it previews compendium entries and world
- * scenes alike without importing anything.
+ * scenes alike without importing anything. It shows everything in the Scene, so it
+ * only ever renders for GMs.
  */
 export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
   /**
    * @param {Scene} scene              The Scene document to preview.
    * @param {object} [options]
-   * @param {boolean} [options.readOnly]  Hide the share control (used for shared previews).
    */
   constructor(scene, options = {}) {
     super({
@@ -35,6 +36,17 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
       window: { ...(options.window ?? {}), title: scene.name },
     });
     this.#scene = scene;
+  }
+
+  /**
+   * ApplicationV2 numbers every instance, replacing any uniqueId passed in. Put
+   * ours back so that a Scene always maps to the same window id.
+   * @override
+   */
+  _initializeApplicationOptions(options) {
+    const initialized = super._initializeApplicationOptions(options);
+    initialized.uniqueId = options.uniqueId;
+    return initialized;
   }
 
   /** The uniqueId this Scene's preview window uses. */
@@ -59,6 +71,15 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
   /** @type {string} Level id currently displayed, or "all". */
   #level = 'all';
 
+  /** @type {number|null} Darkness chosen for the lighting preview; null for the scene's own. */
+  #darkness = null;
+
+  /** @type {LightingOverlay|null} */
+  #lighting = null;
+
+  /** @type {Set<string>} Art in the current stage that failed to load. */
+  #missing = new Set();
+
   #scale = 1;
 
   #tx = 0;
@@ -82,18 +103,9 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: 'csv-preview-{id}',
     classes: ['scorpious187s', 'csv-preview'],
-    readOnly: false,
     window: {
       icon: 'fa-solid fa-map-location-dot',
       resizable: true,
-      controls: [{
-        label: 'CSV.Share',
-        icon: 'fa-solid fa-eye',
-        action: 'share',
-        visible() {
-          return game.user.isGM && !this.options.readOnly;
-        },
-      }],
     },
     position: { width: 900, height: 700 },
     actions: {
@@ -101,7 +113,7 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
       zoomIn: ScenePreview.#onZoomIn,
       zoomOut: ScenePreview.#onZoomOut,
       zoomFit: ScenePreview.#onZoomFit,
-      share: ScenePreview.#onShare,
+      importScene: ScenePreview.#onImportScene,
     },
   };
 
@@ -118,7 +130,7 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     return this.#scene;
   }
 
-  /** The layer toggles currently applied, for sharing. */
+  /** The layer toggles currently applied. */
   get layerState() {
     return { ...this.#layers };
   }
@@ -130,6 +142,12 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
   /* -------------------------------------------- */
   /*  Rendering                                   */
   /* -------------------------------------------- */
+
+  /** @override */
+  _canRender(options) {
+    if (!game.user.isGM) return false;
+    return super._canRender(options);
+  }
 
   /**
    * Compose the scene and settle the initial layer/level state.
@@ -146,8 +164,33 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const layer of LAYERS) {
       this.#layers[layer.key] = typeof stored[layer.key] === 'boolean' ? stored[layer.key] : layer.def;
     }
-    if (this.options.layers) Object.assign(this.#layers, this.options.layers);
-    if (this.options.level) this.#level = this.options.level;
+    this.#applyView(this.options);
+  }
+
+  /** Take on a requested layer/level state, ignoring anything this scene lacks. */
+  #applyView({ layers, level }) {
+    for (const key of LAYER_KEYS) {
+      if (typeof layers?.[key] === 'boolean') this.#layers[key] = layers[key];
+    }
+    if (level) this.#level = level;
+    if (!this.#model.levels.some(l => l.id === this.#level)) this.#level = 'all';
+  }
+
+  /**
+   * Bring an already open preview up to date and to the front, keeping its pan and
+   * zoom.
+   * @param {Scene} scene
+   * @param {object} [options]
+   * @param {Record<string, boolean>|null} [options.layers]  Layer state to switch to.
+   * @param {string|null} [options.level]                    Level to switch to.
+   * @returns {Promise<ScenePreview>}
+   */
+  async refresh(scene, { layers = null, level = null } = {}) {
+    this.#scene = scene;
+    this.#model = await composeScene(scene);
+    this.#applyView({ layers, level });
+    // A forced render also maximises and raises the window.
+    return this.render({ force: true, window: { title: scene.name } });
   }
 
   /** @override */
@@ -168,8 +211,8 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
 
     return {
       model,
-      readOnly: !!this.options.readOnly,
-      isGM: game.user.isGM,
+      canImport: this.#canImport,
+      darkness: this.#darknessLevel,
       layers: LAYERS.map(layer => ({
         ...layer,
         label: game.i18n.localize(`CSV.Layers.${layer.key}`),
@@ -193,12 +236,22 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     };
   }
 
+  /** Can this user copy the previewed scene out of its compendium into the world? */
+  get #canImport() {
+    return !!this.#scene.inCompendium && this.#scene.constructor.canUserCreate(game.user);
+  }
+
+  get #darknessLevel() {
+    return this.#darkness ?? this.#model.lighting.darkness;
+  }
+
   #isLayerAvailable(key) {
     const model = this.#model;
     switch (key) {
       case 'background': return model.levels.some(l => l.background.src);
       case 'foreground': return model.levels.some(l => l.foreground.src);
       case 'grid': return !!model.grid;
+      case 'lighting': return true;
       default: return (model[key]?.length ?? 0) > 0;
     }
   }
@@ -217,12 +270,15 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#buildStage(stage);
     this.#applyLayerVisibility();
     this.#applyLevelVisibility();
+    this.#updateLighting();
 
     viewport.addEventListener('wheel', this.#onWheel, { passive: false });
     viewport.addEventListener('pointerdown', this.#onPointerDown);
 
-    // Fit once the element has a measurable size.
-    requestAnimationFrame(() => this.#fit());
+    // Fit once the element has a measurable size. A re-render replaces the stage,
+    // so put the current pan and zoom back on the new one.
+    if (options.isFirstRender) requestAnimationFrame(() => this.#fit());
+    else this.#applyTransform();
   }
 
   /** @inheritDoc */
@@ -243,6 +299,9 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     const model = this.#model;
     const d = model.dimensions;
 
+    this.#missing = new Set();
+    this.#showMissing();
+
     stage.replaceChildren();
     stage.style.width = `${d.width}px`;
     stage.style.height = `${d.height}px`;
@@ -258,7 +317,7 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     const target = sceneRectOf(d);
-    const showHidden = game.user.isGM && game.settings.get(MODULE_ID, SETTINGS.SHOW_HIDDEN);
+    const showHidden = game.settings.get(MODULE_ID, SETTINGS.SHOW_HIDDEN);
 
     for (const level of model.levels) {
       if (level.background.src) {
@@ -297,6 +356,12 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#buildSvgLayer(layerEls.lights, d, svg => this.#drawLights(svg, model.lights, showHidden));
     this.#buildSvgLayer(layerEls.sounds, d, svg => this.#drawSounds(svg, model.sounds, showHidden));
     this.#buildSvgLayer(layerEls.walls, d, svg => this.#drawWalls(svg, model.walls));
+
+    const canvas = document.createElement('canvas');
+    canvas.className = 'csv-lighting';
+    layerEls.lighting.append(canvas);
+    this.#lighting = new LightingOverlay(canvas, model);
+
     if (model.grid) this.#buildSvgLayer(layerEls.grid, d, svg => this.#drawGrid(svg, model.grid));
   }
 
@@ -329,9 +394,39 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
       }, { once: true });
     }
 
+    this.#watchForMissing(el, src, target, cfg);
     el.src = src;
     layer.append(el);
     return el;
+  }
+
+  /**
+   * If this image or video cannot be loaded, list it as missing and stand an outline
+   * in for it where it would have been.
+   */
+  #watchForMissing(el, src, target, cfg) {
+    // Bound to this stage's set: a late error must not count against a newer stage.
+    const missing = this.#missing;
+    el.addEventListener('error', () => {
+      const box = document.createElement('div');
+      box.className = 'csv-missing';
+      applyTextureFit(box, target.width, target.height, target, cfg);
+      if (el.dataset.levels !== undefined) box.dataset.levels = el.dataset.levels;
+      box.style.display = el.style.display;
+      el.replaceWith(box);
+      missing.add(src);
+      if (missing === this.#missing) this.#showMissing();
+    }, { once: true });
+  }
+
+  /** Reflect the missing art in the footer. */
+  #showMissing() {
+    const warning = this.element?.querySelector('.csv-info-missing');
+    if (!warning) return;
+    const paths = [...this.#missing];
+    warning.hidden = !paths.length;
+    warning.querySelector('span').textContent = game.i18n.format('CSV.MissingImages', { count: paths.length });
+    warning.dataset.tooltipHtml = `<ul>${paths.map(p => `<li>${foundry.utils.escapeHTML(p)}</li>`).join('')}</ul>`;
   }
 
   /**
@@ -396,6 +491,7 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
       const fit = () => applyTextureFit(art, art.naturalWidth || art.videoWidth,
         art.naturalHeight || art.videoHeight, target, cfg);
       art.addEventListener(isVideoSrc ? 'loadedmetadata' : 'load', fit, { once: true });
+      this.#watchForMissing(art, token.src, target, cfg);
       art.src = token.src;
       wrapper.append(art);
     }
@@ -417,6 +513,16 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     icon.style.width = `${note.size}px`;
     icon.style.height = `${note.size}px`;
     if (note.src) {
+      // A CSS background reports no errors, so load the same file to find out.
+      const missing = this.#missing;
+      const probe = new Image();
+      probe.addEventListener('error', () => {
+        icon.style.backgroundImage = '';
+        icon.classList.add('csv-note-default');
+        missing.add(note.src);
+        if (missing === this.#missing) this.#showMissing();
+      }, { once: true });
+      probe.src = note.src;
       icon.style.backgroundImage = `url("${note.src}")`;
       if (note.tint && note.tint.toLowerCase() !== '#ffffff') icon.style.backgroundColor = note.tint;
     } else {
@@ -691,6 +797,17 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     }
   }
 
+  /** Repaint the lighting preview, if it is on, and show its slider only then. */
+  #updateLighting() {
+    const active = !!this.#layers.lighting;
+    const control = this.element.querySelector('.csv-darkness');
+    if (control) {
+      control.hidden = !active;
+      control.querySelector('output').textContent = `${Math.round(this.#darknessLevel * 100)}%`;
+    }
+    if (active) this.#lighting?.update({ level: this.#level, darkness: this.#darknessLevel });
+  }
+
   /* -------------------------------------------- */
   /*  Pan and zoom                                */
   /* -------------------------------------------- */
@@ -771,6 +888,7 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#layers[key] = !this.#layers[key];
     this.#applyLayerVisibility();
     this.#applyLevelVisibility();
+    this.#updateLighting();
     game.settings.set(MODULE_ID, SETTINGS.DEFAULT_LAYERS, { ...this.#layers });
   }
 
@@ -793,16 +911,16 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     return { x: width / 2, y: height / 2 };
   }
 
-  static #onShare() {
-    if (!game.user.isGM) return;
-    const includeLayers = game.settings.get(MODULE_ID, SETTINGS.SHARE_LAYERS);
-    game.socket.emit(SOCKET, {
-      type: SOCKET_TYPES.SHARE,
-      uuid: this.#scene.uuid,
-      layers: includeLayers ? this.layerState : null,
-      level: includeLayers ? this.#level : null,
-    });
-    ui.notifications.info(game.i18n.format('CSV.Shared', { name: this.#scene.name }));
+  /** Import through core, with the options its own compendium menu uses. */
+  static async #onImportScene() {
+    const { pack, id } = this.#scene;
+    try {
+      await game.scenes.importFromCompendium(game.packs.get(pack), id, {},
+        { clearOwnership: false, dialog: true, renderSheet: true });
+    } catch (err) {
+      console.error(`${MODULE_ID} |`, err);
+      ui.notifications.error(game.i18n.localize('CSV.ImportFailed'));
+    }
   }
 
   /* -------------------------------------------- */
@@ -815,6 +933,11 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     element.querySelector('.csv-level-select')?.addEventListener('change', event => {
       this.#level = event.currentTarget.value;
       this.#applyLevelVisibility();
+      this.#updateLighting();
+    });
+    element.querySelector('.csv-darkness input')?.addEventListener('input', event => {
+      this.#darkness = Number(event.currentTarget.value);
+      this.#updateLighting();
     });
   }
 }

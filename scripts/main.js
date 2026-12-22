@@ -1,6 +1,7 @@
-import { MODULE_ID, LIB_ID, SOCKET, SOCKET_TYPES, SETTINGS } from './constants.js';
+import { MODULE_ID, LIB_ID, SETTINGS } from './constants.js';
 import { registerSettings } from './settings.js';
 import { ScenePreview } from './preview-app.js';
+import { syncPackAccess, closeForbiddenPacks } from './pack-access.js';
 
 let libMissing = false;
 
@@ -29,13 +30,23 @@ Hooks.once('init', () => {
     ],
   });
 
-  registerSettings();
   console.log(`${MODULE_ID} | Initialized`);
 });
 
+// The first hook at which game.user exists.
+Hooks.once('setup', () => {
+  if (!libMissing) registerSettings();
+});
+
 Hooks.once('ready', () => {
-  if (libMissing) return;
-  game.socket.on(SOCKET, onSocketMessage);
+  if (!libMissing) syncPackAccess();
+});
+
+// Core redraws this sidebar whenever a compendium is added or its ownership changes.
+Hooks.on('renderCompendiumDirectory', () => {
+  if (libMissing || !game.ready) return;
+  if (game.user.isGM) syncPackAccess();
+  else closeForbiddenPacks();
 });
 
 /* -------------------------------------------- */
@@ -49,7 +60,7 @@ Hooks.once('ready', () => {
  * only act on Compendium applications.
  */
 Hooks.on('getSceneContextOptions', (app, entries) => {
-  if (libMissing) return;
+  if (libMissing || !game.user.isGM) return;
   const Compendium = foundry.applications.sidebar.apps.Compendium;
   if (!(app instanceof Compendium)) return;
 
@@ -75,19 +86,33 @@ Hooks.on('getSceneContextOptions', (app, entries) => {
 /*  Opening previews                            */
 /* -------------------------------------------- */
 
+/** Opens in progress, by window id, so that two at once cannot make two windows. */
+const opening = new Map();
+
 /**
- * Open (or focus) a preview window for a Scene.
+ * Open (or focus) a preview window for a Scene. GMs only; does nothing for players.
  * @param {Scene} scene
  * @param {object} [options]
- * @param {boolean} [options.readOnly]        Suppress the share control.
  * @param {Record<string, boolean>|null} [options.layers]  Force a layer state.
  * @param {string|null} [options.level]       Force a displayed level.
- * @returns {Promise<ScenePreview>}
+ * @returns {Promise<ScenePreview|null>}
  */
-export async function openPreview(scene, { readOnly = false, layers = null, level = null } = {}) {
-  // A forced render already maximises and raises the window.
+export async function openPreview(scene, options = {}) {
+  if (!game.user.isGM) return null;
+  const id = ScenePreview.idFor(scene);
+  const prior = opening.get(id) ?? Promise.resolve();
+  const task = prior.catch(() => {}).then(() => showPreview(scene, options));
+  opening.set(id, task);
+  try {
+    return await task;
+  } finally {
+    if (opening.get(id) === task) opening.delete(id);
+  }
+}
+
+async function showPreview(scene, { layers = null, level = null } = {}) {
   const existing = foundry.applications.instances.get(ScenePreview.idFor(scene));
-  if (existing) return existing.render({ force: true });
+  if (existing) return existing.refresh(scene, { layers, level });
 
   if (game.settings.get(MODULE_ID, SETTINGS.CLOSE_PREVIOUS)) {
     // Snapshot first — closing mutates the instances map.
@@ -96,30 +121,10 @@ export async function openPreview(scene, { readOnly = false, layers = null, leve
     }
   }
 
-  const options = { readOnly };
+  const options = {};
   if (layers) options.layers = layers;
   if (level) options.level = level;
   return new ScenePreview(scene, options).render({ force: true });
-}
-
-/* -------------------------------------------- */
-/*  Socket                                      */
-/* -------------------------------------------- */
-
-async function onSocketMessage(data) {
-  if (data?.type !== SOCKET_TYPES.SHARE || !data.uuid) return;
-  let scene = null;
-  try {
-    scene = await foundry.utils.fromUuid(data.uuid);
-  } catch (err) {
-    scene = null;
-  }
-  if (!scene) {
-    // Most often the compendium itself is not visible to this player.
-    ui.notifications.warn(game.i18n.localize('CSV.ShareUnavailable'));
-    return;
-  }
-  await openPreview(scene, { readOnly: true, layers: data.layers, level: data.level });
 }
 
 /* -------------------------------------------- */

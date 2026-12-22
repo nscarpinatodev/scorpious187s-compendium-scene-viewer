@@ -1,16 +1,12 @@
 export const MODULE_ID = 'scorpious187s-compendium-scene-viewer';
 export const LIB_ID = 'scorpious187s-lib';
-export const SOCKET = `module.${MODULE_ID}`;
 
 export const SETTINGS = {
   CLOSE_PREVIOUS: 'closePrevious',
   DEFAULT_LAYERS: 'defaultLayers',
-  SHARE_LAYERS: 'shareLayers',
   SHOW_HIDDEN: 'showHidden',
-};
-
-export const SOCKET_TYPES = {
-  SHARE: 'share',
+  LOCK_PACKS: 'lockScenePacks',
+  PACK_BACKUP: 'scenePackBackup',
 };
 
 /**
@@ -24,6 +20,7 @@ export const LAYERS = [
   { key: 'regions',    icon: 'fa-solid fa-block-brick',    def: false },
   { key: 'tokens',     icon: 'fa-solid fa-users',          def: true  },
   { key: 'foreground', icon: 'fa-solid fa-layer-group',    def: true  },
+  { key: 'lighting',   icon: 'fa-solid fa-moon',           def: false },
   { key: 'lights',     icon: 'fa-regular fa-lightbulb',    def: false },
   { key: 'sounds',     icon: 'fa-solid fa-volume-high',    def: false },
   { key: 'walls',      icon: 'fa-solid fa-block-brick',    def: false },

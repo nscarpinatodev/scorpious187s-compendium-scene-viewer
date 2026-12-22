@@ -153,7 +153,15 @@ function composeTiles(scene) {
       id: tile.id,
       src: tile.texture?.src ?? null,
       video: isVideo(tile.texture?.src),
-      rect: { x: tile.x, y: tile.y, width: tile.width, height: tile.height },
+      // A v14 tile's x/y is where its texture anchor sits, not its top-left
+      // corner. applyTextureFit puts the anchor at the centre of the target rect,
+      // so centre the rect on that point.
+      rect: {
+        x: tile.x - (tile.width / 2),
+        y: tile.y - (tile.height / 2),
+        width: tile.width,
+        height: tile.height,
+      },
       rotation: tile.rotation ?? 0,
       alpha: tile.alpha ?? 1,
       hidden: !!tile.hidden,
@@ -200,7 +208,8 @@ function composeTokens(scene) {
           subjectScale: ring.subject?.scale ?? 1,
         } : null,
         texture: readTextureConfig(token.texture),
-        levels: readLevels(token),
+        // Unlike other placeables, a token is on exactly one level.
+        levels: token.level ? [token.level] : [],
       };
     });
 }
@@ -342,6 +351,78 @@ function composeRegions(scene) {
 }
 
 /* -------------------------------------------- */
+/*  Lighting                                    */
+/* -------------------------------------------- */
+
+/**
+ * Everything the lighting preview needs: the scene's darkness, each source that
+ * would really emit (hidden ones do not), and the walls that stop light.
+ */
+function composeLighting(scene, distancePixels) {
+  const env = scene.environment ?? {};
+  const global = env.globalLight ?? {};
+
+  // externalRadius: a token's light is measured from its edge, not its centre.
+  const readSource = (cfg, { externalRadius = 0, ...placement }) => {
+    const reach = units => (units ? (units * distancePixels) + externalRadius : 0);
+    return {
+      ...placement,
+      externalRadius,
+      dim: reach(cfg.dim),
+      bright: reach(cfg.bright),
+      angle: cfg.angle ?? 360,
+      color: readColor(cfg.color),
+      alpha: cfg.alpha ?? 0.5,
+      attenuation: cfg.attenuation ?? 0.5,
+      negative: !!cfg.negative,
+      darkness: { min: cfg.darkness?.min ?? 0, max: cfg.darkness?.max ?? 1 },
+    };
+  };
+
+  const sources = [];
+  for (const light of scene.lights) {
+    if (light.hidden) continue;
+    sources.push(readSource(light.config ?? {}, {
+      x: light.x, y: light.y, rotation: light.rotation ?? 0, walls: light.walls ?? true, levels: readLevels(light),
+    }));
+  }
+  for (const token of scene.tokens) {
+    if (token.hidden || !(token.light?.dim || token.light?.bright)) continue;
+    const { width, height } = token.getSize();
+    const { x, y } = token.getCenterPoint();
+    sources.push(readSource(token.light, {
+      x, y, rotation: token.rotation ?? 0, walls: true, levels: token.level ? [token.level] : [],
+      externalRadius: Math.min(width, height) / 2,
+    }));
+  }
+
+  const walls = [];
+  for (const wall of scene.walls) {
+    const isOpen = (wall.door !== CONST.WALL_DOOR_TYPES.NONE) && (wall.ds === CONST.WALL_DOOR_STATES.OPEN);
+    if (isOpen || (wall.light === CONST.EDGE_SENSE_TYPES.NONE)) continue;
+    walls.push({
+      c: wall.c,
+      type: wall.light,
+      dir: wall.dir,
+      threshold: (wall.threshold?.light ?? 0) * distancePixels,
+      levels: readLevels(wall),
+    });
+  }
+
+  return {
+    darkness: env.darknessLevel ?? 0,
+    globalLight: {
+      enabled: !!global.enabled,
+      bright: !!global.bright,
+      min: global.darkness?.min ?? 0,
+      max: global.darkness?.max ?? 1,
+    },
+    sources: sources.filter(s => (s.dim || s.bright) && s.angle),
+    walls,
+  };
+}
+
+/* -------------------------------------------- */
 /*  Grid                                        */
 /* -------------------------------------------- */
 
@@ -418,6 +499,7 @@ export async function composeScene(scene) {
     walls: composeWalls(scene),
     drawings: composeDrawings(scene),
     regions: composeRegions(scene),
+    lighting: composeLighting(scene, distancePixels),
     grid: composeGrid(scene, d),
   };
 
