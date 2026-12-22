@@ -49,9 +49,21 @@
     </div>
 
     {{#if canImport}}
-        <button type="button" class="csv-import" data-action="importScene">
+        <button type="button" class="csv-labelled" data-action="importScene">
             <i class="fa-solid fa-download"></i> {{localize "CSV.ImportScene"}}
         </button>
+    {{/if}}
+    {{#if isWorldScene}}
+        <div class="csv-scene-actions">
+            <button type="button" class="csv-labelled" data-action="viewScene"
+                    data-tooltip="{{localize 'CSV.ViewSceneHint'}}">
+                <i class="fa-solid fa-eye"></i> {{localize "CSV.ViewScene"}}
+            </button>
+            <button type="button" class="csv-labelled" data-action="activateScene"
+                    data-tooltip="{{localize 'CSV.ActivateSceneHint'}}">
+                <i class="fa-solid fa-bullseye"></i> {{localize "CSV.ActivateScene"}}
+            </button>
+        </div>
     {{/if}}
 </div>
 

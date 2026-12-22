@@ -97,6 +97,9 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
 
   #drag = null;
 
+  /** Ids of the hooks that keep the View and Activate buttons current, by hook name. */
+  #hooks = {};
+
   /* -------------------------------------------- */
 
   /** @override */
@@ -114,6 +117,8 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
       zoomOut: ScenePreview.#onZoomOut,
       zoomFit: ScenePreview.#onZoomFit,
       importScene: ScenePreview.#onImportScene,
+      viewScene: ScenePreview.#onViewScene,
+      activateScene: ScenePreview.#onActivateScene,
     },
   };
 
@@ -212,6 +217,7 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     return {
       model,
       canImport: this.#canImport,
+      isWorldScene: this.#isWorldScene,
       darkness: this.#darknessLevel,
       layers: LAYERS.map(layer => ({
         ...layer,
@@ -241,6 +247,11 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     return !!this.#scene.inCompendium && this.#scene.constructor.canUserCreate(game.user);
   }
 
+  /** Is this one of the world's own scenes, which can be viewed and activated? */
+  get #isWorldScene() {
+    return !this.#scene.inCompendium && game.scenes.has(this.#scene.id);
+  }
+
   get #darknessLevel() {
     return this.#darkness ?? this.#model.lighting.darkness;
   }
@@ -253,6 +264,15 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
       case 'grid': return !!model.grid;
       case 'lighting': return true;
       default: return (model[key]?.length ?? 0) > 0;
+    }
+  }
+
+  /** @inheritDoc */
+  async _onFirstRender(context, options) {
+    await super._onFirstRender(context, options);
+    // Whichever way the viewed or active scene changes, here or elsewhere.
+    for (const name of ['canvasReady', 'updateScene', 'deleteScene']) {
+      this.#hooks[name] = Hooks.on(name, () => this.#updateSceneActions());
     }
   }
 
@@ -271,6 +291,7 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#applyLayerVisibility();
     this.#applyLevelVisibility();
     this.#updateLighting();
+    this.#updateSceneActions();
 
     viewport.addEventListener('wheel', this.#onWheel, { passive: false });
     viewport.addEventListener('pointerdown', this.#onPointerDown);
@@ -283,6 +304,8 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** @inheritDoc */
   _onClose(options) {
+    for (const [name, id] of Object.entries(this.#hooks)) Hooks.off(name, id);
+    this.#hooks = {};
     const viewport = this.element?.querySelector('.csv-viewport');
     viewport?.removeEventListener('wheel', this.#onWheel);
     viewport?.removeEventListener('pointerdown', this.#onPointerDown);
@@ -909,6 +932,25 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!viewport) return null;
     const { width, height } = viewport.getBoundingClientRect();
     return { x: width / 2, y: height / 2 };
+  }
+
+  /** Offer View and Activate only while they would do something. */
+  #updateSceneActions() {
+    const view = this.element?.querySelector('[data-action="viewScene"]');
+    const activate = this.element?.querySelector('[data-action="activateScene"]');
+    if (!view || !activate) return;
+    view.disabled = !this.#isWorldScene || this.#scene.isView;
+    activate.disabled = !this.#isWorldScene || this.#scene.active;
+  }
+
+  static async #onViewScene() {
+    await this.#scene.view();
+    this.#updateSceneActions();
+  }
+
+  static async #onActivateScene() {
+    await this.#scene.activate();
+    this.#updateSceneActions();
   }
 
   /** Import through core, with the options its own compendium menu uses. */

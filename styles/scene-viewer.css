@@ -24,6 +24,20 @@
     overflow: hidden;
 }
 
+/* Theme typefaces, for the window only: text on the map keeps the scene's own. */
+.csv-preview .window-title {
+    font-family: var(--s187-font-heading, inherit);
+}
+
+.csv-preview .csv-toolbar,
+.csv-preview .csv-info {
+    font-family: var(--s187-font-body, inherit);
+}
+
+.csv-preview .csv-toolbar :is(button, select) {
+    font-family: inherit;
+}
+
 /* ---------------------------------------------- */
 /*  Toolbar                                       */
 /* ---------------------------------------------- */
@@ -96,13 +110,14 @@
     right: 0.5rem;
     z-index: 1;
     padding: 0.25rem 0.6rem;
-    border-radius: 4px;
-    background: rgba(20, 20, 24, 0.85);
+    border: 1px solid var(--s187-border, #4a4a52);
+    border-radius: var(--s187-radius, 4px);
+    background: var(--s187-bg-secondary, #2b2b30);
     display: flex;
     align-items: center;
     gap: 0.35rem;
     font-size: 0.8rem;
-    color: #e4e4ea;
+    color: var(--s187-text-primary, #e8e8ec);
 }
 
 .csv-preview .csv-darkness[hidden],
@@ -110,7 +125,13 @@
     display: none;
 }
 
+/* Foundry draws sliders from these. The thumb is outlined in the text colour, as
+   some themes' accents are close to the background. */
 .csv-preview .csv-darkness input {
+    --range-track-color: var(--s187-bg-item, #35353c);
+    --range-track-border-color: var(--s187-text-secondary, #b8b8c0);
+    --range-thumb-background-color: var(--s187-accent, #7a6ad8);
+    --range-thumb-border-color: var(--s187-text-primary, #e8e8ec);
     width: 7rem;
 }
 
@@ -119,7 +140,18 @@
     font-variant-numeric: tabular-nums;
 }
 
-.csv-preview .csv-toolbar button.csv-import {
+.csv-preview .csv-scene-actions {
+    display: flex;
+    gap: 0.25rem;
+}
+
+.csv-preview .csv-toolbar button:disabled {
+    opacity: 0.5;
+    cursor: default;
+    pointer-events: none;
+}
+
+.csv-preview .csv-toolbar button.csv-labelled {
     width: auto;
     gap: 0.35rem;
     padding: 0 0.6rem;
@@ -332,8 +364,12 @@
     gap: 0.3rem;
 }
 
+/* Brings its own background: no single red is legible on every theme's footer. */
 .csv-preview .csv-info-missing {
-    color: #ff7a7a;
+    padding: 0.05rem 0.45rem;
+    border-radius: var(--s187-radius, 4px);
+    background: #b3261e;
+    color: #ffffff;
     font-weight: bold;
 }
 

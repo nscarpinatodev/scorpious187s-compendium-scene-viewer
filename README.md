@@ -13,7 +13,8 @@ The previewer is for GMs only. Players get no menu entry and cannot open it.
 
 Foundry VTT **v14**. Requires
 [Scorpious187's Module Library](https://github.com/nscarpinatodev/scorpious187s-lib)
-(v0.3.0+) for family theming and update notifications.
+(v0.4.0+) for family theming and update notifications. With Scorpious187's HUD UI
+active, the library also matches the preview to the device you are wearing.
 
 ## Features
 
@@ -36,6 +37,8 @@ Foundry VTT **v14**. Requires
 - **Hidden placeables included**, drawn dimmed with a dashed outline.
 - **Import Scene.** A toolbar button imports the scene you are looking at, exactly
   as the compendium's own Import Entry would.
+- **View and Activate.** Previewing one of the world's own scenes offers View Scene
+  and Activate Scene instead, which do what they do everywhere else in Foundry.
 - **Lighting preview.** See the scene at any darkness level, starting from its own,
   lit by its lights and by lights its tokens carry. Walls, doors, cones and
   activation ranges are respected. It is an approximation: lights are not animated.
@@ -66,7 +69,8 @@ the compendium from them and refuses to open it.
 | Toggle a layer | Toolbar layer buttons |
 | Switch level | Toolbar level picker (multi-level scenes only) |
 | Preview lighting | Toolbar moon button, then the darkness slider |
-| Import the scene | Toolbar import button |
+| Import the scene | Toolbar import button (compendium scenes) |
+| View or activate the scene | Toolbar buttons (world scenes) |
 
 ## Settings
 
@@ -85,7 +89,8 @@ await api.openPreview(scene);
 ```
 
 `openPreview(scene, {layers, level})` works on any prepared Scene
-document, compendium or world.
+document, compendium or world. Scorpious187's HUD UI uses it for the Full preview
+button on its scene bar.
 
 ## Notes on v14
 
