@@ -37,6 +37,7 @@ jobs:
             lang/ \
             LICENSE \
             README.md \
+            CHANGELOG.md \
             --exclude "*.DS_Store"
 
       - name: Create GitHub Release

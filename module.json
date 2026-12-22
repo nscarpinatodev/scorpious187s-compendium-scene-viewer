@@ -2,7 +2,7 @@
   "id": "scorpious187s-compendium-scene-viewer",
   "title": "Scorpious187's Compendium Scene Viewer",
   "description": "Preview a compendium Scene without importing it. Composites the real scene the way the canvas would — every Level's background and foreground, tiles, tokens, drawings, notes, lights, sounds, walls and regions — in a pan/zoom window with per-layer toggles. For GMs only.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -40,6 +40,6 @@
   ],
   "url": "https://github.com/nscarpinatodev/scorpious187s-compendium-scene-viewer",
   "manifest": "https://github.com/nscarpinatodev/scorpious187s-compendium-scene-viewer/releases/latest/download/module.json",
-  "download": "https://github.com/nscarpinatodev/scorpious187s-compendium-scene-viewer/releases/download/v0.1.0/module.zip",
+  "download": "https://github.com/nscarpinatodev/scorpious187s-compendium-scene-viewer/releases/download/v0.2.0/module.zip",
   "bugs": "https://github.com/nscarpinatodev/scorpious187s-compendium-scene-viewer/issues"
 }
