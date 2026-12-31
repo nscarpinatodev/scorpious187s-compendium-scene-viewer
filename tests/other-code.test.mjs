@@ -91,6 +91,14 @@ for (const way of ['stored', 'brought back']) {
   });
 }
 
+test('text counts as the same however its tags are closed, but not if a word differs', async () => {
+  const { compareScenes } = await import('../scripts/scene-compare.js');
+  const scene = text => ({ tokens: [{ _id: 'token00000000000', delta: { text } }] });
+  assert.deepEqual(compareScenes(scene('One<br />two<br/><hr class="x" />'), scene('One<br>two<br><hr class="x">')), []);
+  assert.equal(compareScenes(scene('One<br />two'), scene('One<br>too')).length, 1);
+  assert.equal(compareScenes(scene('One<br />two'), scene('One two')).length, 1);
+});
+
 test('an older scene whose way back was cut short counts as already back', async () => {
   const { _id: id } = await oldScene();
   await runStore([id], answers());

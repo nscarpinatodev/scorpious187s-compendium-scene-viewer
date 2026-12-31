@@ -7,6 +7,10 @@ const SERVER_STATS = ['coreVersion', 'systemId', 'systemVersion', 'createdTime',
 
 const isObject = value => (typeof value === 'object') && (value !== null) && !Array.isArray(value);
 
+/** The server writes `<br />` as `<br>` in any text it saves. */
+const sameText = (a, b) => (typeof a === 'string') && (typeof b === 'string')
+  && (a.replace(/\s*\/>/g, '>') === b.replace(/\s*\/>/g, '>'));
+
 /** Is this the source of an embedded collection? */
 const isCollection = value => Array.isArray(value) && (value.length > 0) && value.every(v => isObject(v) && v._id);
 
@@ -33,7 +37,8 @@ export function compareScenes(original, copy, { ignore = [], moduleId } = {}) {
     }
     if (isObject(a) && isObject(b)) return compareObjects(a, b, path, depth);
     // Absent and undefined are the same thing once saved.
-    if (!Object.is(a, b) && !((a ?? null) === null && (b ?? null) === null)) differences.push({ path });
+    if (Object.is(a, b) || ((a ?? null) === null && (b ?? null) === null) || sameText(a, b)) return;
+    differences.push({ path });
   };
 
   const compareObjects = (a, b, path, depth) => {
