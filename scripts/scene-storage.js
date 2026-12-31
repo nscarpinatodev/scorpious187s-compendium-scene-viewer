@@ -266,6 +266,35 @@ const ownedByMe = () => ({
   default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, [game.user.id]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER,
 });
 
+/** The pictures that Foundry loads to make a thumbnail of a scene, or to show it. */
+const picturesOf = scene => new Set([
+  ...(scene?.levels ?? []).flatMap(level => [level.background?.src, level.foreground?.src, level.fog?.src]),
+  ...[...(scene?.tiles ?? []), ...(scene?.tokens ?? [])].map(placed => placed.texture?.src),
+].filter(Boolean));
+
+/**
+ * Create a scene, then let go of the pictures that were loaded for its thumbnail. Foundry
+ * holds on to them until another scene is viewed, at full size, so moving a few hundred
+ * scenes filled the graphics card and crashed the page.
+ */
+async function releasingPictures(source, create) {
+  if (!canvas.ready) return create();
+  const { cache } = PIXI.Assets;
+  const loaded = [...picturesOf(source)].filter(src => !cache.has(src));
+  try {
+    return await create();
+  } finally {
+    // Someone may have gone to a scene that shows the same pictures in the meantime.
+    if (!canvas.loading) {
+      const shown = picturesOf(canvas.scene);
+      for (const src of loaded) {
+        if (!cache.has(src) || shown.has(src)) continue;
+        await PIXI.Assets.unload(src).catch(err => console.warn(`${MODULE_ID} | ${src} stays loaded:`, err));
+      }
+    }
+  }
+}
+
 /**
  * Save a scene in storage exactly as given. Foundry would first bring the data up to
  * date and drop what no active module or system lays claim to, and modules would add
@@ -279,9 +308,9 @@ async function createExactly(source, pack) {
       return source;
     }
   };
-  await Exact.database.create(Exact, {
+  await releasingPictures(source, () => Exact.database.create(Exact, {
     data: [foundry.utils.deepClone(source)], pack: pack.collection, keepId: true, noHook: true,
-  });
+  }));
 }
 
 /** A move that did not happen, for a reason worth telling the user. */
@@ -505,7 +534,7 @@ async function bringBackScene(id, pack, how) {
   } else {
     const asCopy = existing && (how === 'copy');
     if (asCopy) delete data._id;
-    scene = await cls.create(data, { keepId: !asCopy, renderSheet: false, noHook: true });
+    scene = await releasingPictures(data, () => cls.create(data, { keepId: !asCopy, renderSheet: false, noHook: true }));
   }
   if (!scene) throw new NotMoved(t('Storage.NoWorldCopy'));
 
