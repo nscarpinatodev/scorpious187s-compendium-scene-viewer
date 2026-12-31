@@ -1,0 +1,70 @@
+<section class="csv-storage-body">
+<nav class="csv-tabs">
+    {{#each tabs}}
+        <button type="button" data-action="showTab" data-tab="{{this.id}}" class="{{#if this.active}}csv-current{{/if}}"
+                aria-pressed="{{this.active}}">{{this.label}}</button>
+    {{/each}}
+</nav>
+
+{{#each unfinished}}
+    <div class="csv-unfinished">
+        <i class="fa-solid fa-triangle-exclamation" inert></i>
+        <div><strong>{{this.title}}</strong><span>{{this.text}}</span></div>
+        <button type="button" class="csv-primary" data-action="finish" data-scene-id="{{this.id}}">{{this.action}}</button>
+    </div>
+{{/each}}
+
+<div class="csv-filter-row">
+    <input type="search" name="filter" class="csv-filter" value="{{filter}}" autocomplete="off"
+           placeholder="{{localize 'CSV.Storage.Filter'}}" aria-label="{{localize 'CSV.Storage.Filter'}}">
+    <span class="csv-count" aria-live="polite"></span>
+</div>
+
+<div class="csv-table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col" class="csv-col-tick">
+                    <input type="checkbox" class="csv-all" aria-label="{{localize 'CSV.Storage.SelectAll'}}">
+                </th>
+                <th scope="col">{{localize "CSV.Storage.Name"}}</th>
+                <th scope="col" class="csv-col-folder">{{#if stored}}{{localize "CSV.Storage.OriginalFolder"}}{{else}}{{localize "CSV.Storage.Folder"}}{{/if}}</th>
+                <th scope="col" class="csv-col-size" aria-sort="{{sizeSort}}">
+                    <button type="button" data-action="sortBy" data-by="size">{{localize "CSV.Storage.Size"}}{{#if sizeArrow}} <i class="fa-solid {{sizeArrow}}" inert></i>{{/if}}</button>
+                </th>
+                <th scope="col" class="csv-col-date" aria-sort="{{dateSort}}">
+                    <button type="button" data-action="sortBy" data-by="date">{{#if stored}}{{localize "CSV.Storage.DateStored"}}{{else}}{{localize "CSV.Storage.LastViewed"}}{{/if}}{{#if dateArrow}} <i class="fa-solid {{dateArrow}}" inert></i>{{/if}}</button>
+                </th>
+            </tr>
+        </thead>
+        <tbody>
+            {{#each rows}}
+                <tr data-scene-id="{{this.id}}" class="{{#if this.selected}}csv-selected{{/if}}">
+                    <td class="csv-col-tick">
+                        <input type="checkbox" value="{{this.id}}" aria-label="{{localize 'CSV.Storage.Select' name=this.name}}"
+                               {{#if this.selected}}checked{{/if}} {{#if this.badge}}disabled{{/if}}>
+                    </td>
+                    <th scope="row">
+                        <span>{{this.name}}</span>
+                        {{#if this.badge}}<span class="csv-badge" data-tooltip data-tooltip-text="{{this.reason}}">{{this.badge}}</span>{{/if}}
+                    </th>
+                    <td class="csv-col-folder">{{this.folder}}</td>
+                    <td class="csv-col-size">{{this.sizeText}}</td>
+                    <td class="csv-col-date">{{this.dateText}}</td>
+                </tr>
+            {{/each}}
+        </tbody>
+    </table>
+    <p class="csv-empty" hidden>{{#if rows}}{{localize "CSV.Storage.NoMatch"}}{{else}}{{#if stored}}{{localize "CSV.Storage.Nothing"}}{{else}}{{localize "CSV.Storage.NoScenes"}}{{/if}}{{/if}}</p>
+</div>
+
+<footer class="csv-storage-footer">
+    <span class="csv-selection" aria-live="polite"></span>
+    {{#if stored}}
+        <button type="button" data-action="preview">{{localize "CSV.Storage.Preview"}}</button>
+        <button type="button" class="csv-primary" data-action="bringBack">{{localize "CSV.BringBack"}}</button>
+    {{else}}
+        <button type="button" class="csv-primary" data-action="store">{{localize "CSV.Storage.StoreSelected"}}</button>
+    {{/if}}
+</footer>
+</section>

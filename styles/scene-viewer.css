@@ -377,3 +377,452 @@
     margin-left: auto;
     text-align: right;
 }
+
+/* ---------------------------------------------- */
+/*  Scene Storage                                 */
+/* ---------------------------------------------- */
+
+/* Text here is always the theme's primary colour: its secondary, accent and failure
+   colours are too close to the background to read on some themes. */
+:is(.csv-storage, .csv-dialog).application {
+    background: var(--s187-bg-primary, #232327);
+    color: var(--s187-text-primary, #e8e8ec);
+    border: 1px solid var(--s187-border, #4a4a52);
+    border-radius: var(--s187-radius, 4px);
+    font-family: var(--s187-font-body, inherit);
+}
+
+:is(.csv-storage, .csv-dialog) .window-title {
+    font-family: var(--s187-font-heading, inherit);
+}
+
+:is(.csv-storage, .csv-dialog) .window-header :is(.window-icon, .header-control) {
+    color: var(--s187-text-header, #e8e8ec);
+}
+
+:is(.csv-storage, .csv-dialog) .window-content {
+    padding: 0;
+    gap: 0;
+    background: none;
+    color: inherit;
+    overflow: hidden;
+}
+
+:is(.csv-storage, .csv-dialog) .window-content :is(p, strong, li, label, th, td) {
+    color: inherit;
+}
+
+:is(.csv-storage, .csv-dialog) .window-content button {
+    width: auto;
+    min-height: 2.25rem;
+    padding: 0 1rem;
+    border: 1px solid var(--s187-border, #4a4a52);
+    border-radius: var(--s187-radius, 4px);
+    background: var(--s187-bg-item, #35353c);
+    color: var(--s187-text-primary, #e8e8ec);
+    font-family: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+    text-shadow: none;
+    cursor: pointer;
+}
+
+:is(.csv-storage, .csv-dialog) .window-content button:hover {
+    background: var(--s187-bg-item-hover, #43434c);
+}
+
+:is(.csv-storage, .csv-dialog) .window-content button.csv-primary,
+.csv-preview .csv-toolbar button.csv-primary {
+    background: var(--s187-btn-bg, #7a6ad8);
+    color: var(--s187-btn-text, #ffffff);
+}
+
+:is(.csv-storage, .csv-dialog) .window-content button.csv-primary:hover,
+.csv-preview .csv-toolbar button.csv-primary:hover {
+    background: var(--s187-btn-hover, #8b7ce0);
+    color: var(--s187-btn-text, #ffffff);
+}
+
+:is(.csv-storage, .csv-dialog) .window-content :is(button, input):focus-visible {
+    outline: 2px solid var(--s187-text-primary, #e8e8ec);
+    outline-offset: 1px;
+    box-shadow: none;
+}
+
+:is(.csv-storage, .csv-dialog) .window-content button:disabled {
+    opacity: 0.5;
+    cursor: default;
+    pointer-events: none;
+}
+
+/* Foundry draws checkboxes as solid glyphs in its own colours. These are outlined, so
+   that they show on any theme. */
+:is(.csv-storage, .csv-dialog) .window-content input[type="checkbox"] {
+    display: inline-grid;
+    flex: none;
+    place-content: center;
+    width: 1.15rem;
+    height: 1.15rem;
+    margin: 0;
+    border: 2px solid var(--s187-text-primary, #e8e8ec);
+    border-radius: 3px;
+    background: var(--s187-bg-item, #35353c);
+    vertical-align: middle;
+}
+
+:is(.csv-storage, .csv-dialog) .window-content input[type="checkbox"]::before {
+    content: "\f00c";
+    position: static;
+    width: auto;
+    height: auto;
+    color: var(--s187-text-primary, #e8e8ec);
+    font-family: "Font Awesome 7 Pro", "Font Awesome 6 Pro";
+    font-size: 0.75rem;
+    font-weight: 900;
+    line-height: 1;
+    outline: none;
+    visibility: hidden;
+}
+
+:is(.csv-storage, .csv-dialog) .window-content input[type="checkbox"]:indeterminate::before {
+    content: "\f068";
+}
+
+:is(.csv-storage, .csv-dialog) .window-content input[type="checkbox"]:is(:checked, :indeterminate)::before {
+    visibility: visible;
+}
+
+:is(.csv-storage, .csv-dialog) .window-content input[type="checkbox"]::after {
+    content: none;
+}
+
+:is(.csv-storage, .csv-dialog) .window-content input[type="checkbox"]:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.csv-storage .csv-storage-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.csv-storage .csv-tabs {
+    display: flex;
+    flex: none;
+    gap: 0.25rem;
+    padding: 0.6rem 0.9rem 0;
+    background: var(--s187-bg-secondary, #2b2b30);
+    border-bottom: 1px solid var(--s187-border, #4a4a52);
+}
+
+.csv-storage .window-content .csv-tabs button {
+    margin-bottom: -1px;
+    border-color: transparent;
+    border-bottom-width: 3px;
+    border-radius: var(--s187-radius, 4px) var(--s187-radius, 4px) 0 0;
+    background: none;
+    font-weight: normal;
+}
+
+.csv-storage .window-content .csv-tabs button.csv-current {
+    border-color: var(--s187-border, #4a4a52);
+    border-bottom-color: var(--s187-accent, #7a6ad8);
+    background: var(--s187-bg-primary, #232327);
+    font-weight: bold;
+}
+
+.csv-storage .csv-unfinished {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0.75rem 0.9rem 0;
+    padding: 0.6rem 0.75rem;
+    border: 2px solid var(--s187-accent, #7a6ad8);
+    border-radius: var(--s187-radius, 4px);
+    background: var(--s187-bg-item, #35353c);
+}
+
+.csv-storage .csv-unfinished > div {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+}
+
+.csv-storage .csv-filter-row {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 0.9rem;
+}
+
+.csv-storage input.csv-filter {
+    width: 18rem;
+    height: 2.1rem;
+    font-family: inherit;
+}
+
+.csv-storage .csv-table-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0 0.9rem;
+    overflow-y: auto;
+    border: 1px solid var(--s187-border, #4a4a52);
+    border-radius: var(--s187-radius, 4px);
+    background: var(--s187-bg-item, #35353c);
+}
+
+.csv-storage table {
+    width: 100%;
+    margin: 0;
+    border: none;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+    background: none;
+    font-size: 0.875rem;
+}
+
+.csv-storage table :is(thead, tbody, tr) {
+    background: none;
+    color: inherit;
+    text-shadow: none;
+    border: none;
+}
+
+.csv-storage table :is(th, td) {
+    padding: 0.5rem 0.6rem;
+    border-bottom: 1px solid var(--s187-border-light, #4a4a52);
+    text-align: left;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+}
+
+.csv-storage thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--s187-bg-secondary, #2b2b30);
+    border-bottom-color: var(--s187-border, #4a4a52);
+    font-weight: 600;
+}
+
+.csv-storage tbody th {
+    font-weight: 600;
+}
+
+.csv-storage tbody tr.csv-selected {
+    background: var(--s187-bg-item-hover, #43434c);
+}
+
+.csv-storage tbody tr[hidden],
+.csv-storage .csv-empty[hidden] {
+    display: none;
+}
+
+.csv-storage table .csv-col-tick { width: 2.75rem; padding-left: 0.75rem; }
+.csv-storage table .csv-col-folder { width: 30%; }
+.csv-storage table .csv-col-size { width: 6rem; text-align: right; font-variant-numeric: tabular-nums; }
+.csv-storage table .csv-col-date { width: 9.5rem; padding-right: 0.75rem; text-align: right; }
+
+.csv-storage .window-content thead button {
+    min-height: 0;
+    width: 100%;
+    justify-content: flex-end;
+    padding: 0.2rem 0;
+    border: none;
+    background: none;
+}
+
+.csv-storage .csv-badge {
+    display: inline-block;
+    margin-left: 0.4rem;
+    padding: 0 0.4rem;
+    border: 1px solid currentColor;
+    border-radius: var(--s187-radius, 4px);
+    font-size: 0.75rem;
+    font-weight: normal;
+    white-space: nowrap;
+}
+
+.csv-storage .csv-empty {
+    margin: 0;
+    padding: 2rem;
+    text-align: center;
+}
+
+.csv-storage .csv-storage-footer {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 0.75rem;
+    padding: 0.7rem 0.9rem;
+    background: var(--s187-bg-secondary, #2b2b30);
+    border-top: 1px solid var(--s187-border, #4a4a52);
+}
+
+.csv-storage .csv-selection {
+    flex: 1;
+    font-weight: 600;
+}
+
+/* The button in the Scenes sidebar takes Foundry's own look. */
+.csv-open-storage {
+    flex: none;
+    width: 100%;
+}
+
+/* ---------------------------------------------- */
+/*  Scene Storage dialogs                         */
+/* ---------------------------------------------- */
+
+.csv-dialog .dialog-form {
+    gap: 0;
+    padding: 0;
+}
+
+.csv-dialog .dialog-content {
+    padding: 0;
+}
+
+.csv-dialog .csv-dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+    max-height: 65vh;
+    padding: 1.1rem;
+    overflow-y: auto;
+    line-height: 1.45;
+}
+
+.csv-dialog .csv-dialog-body p {
+    margin: 0;
+}
+
+.csv-dialog .form-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.75rem 1.1rem;
+    background: var(--s187-bg-secondary, #2b2b30);
+    border-top: 1px solid var(--s187-border, #4a4a52);
+}
+
+.csv-dialog .window-content .form-footer button {
+    flex: none;
+}
+
+.csv-dialog .csv-links {
+    flex: none;
+    max-height: 16rem;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+    border: 1px solid var(--s187-border, #4a4a52);
+    border-radius: var(--s187-radius, 4px);
+    background: var(--s187-bg-item, #35353c);
+}
+
+.csv-dialog .csv-links li {
+    display: flex;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--s187-border-light, #4a4a52);
+}
+
+.csv-dialog .csv-links li:last-child {
+    border-bottom: none;
+}
+
+.csv-dialog .csv-link-kind {
+    flex: 0 0 6rem;
+    font-weight: 600;
+}
+
+.csv-dialog .csv-offer {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--s187-border, #4a4a52);
+    border-radius: var(--s187-radius, 4px);
+    background: var(--s187-bg-item-hover, #43434c);
+    cursor: pointer;
+}
+
+.csv-dialog .csv-notes {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+}
+
+.csv-dialog .csv-note {
+    display: flex;
+    gap: 0.6rem;
+}
+
+.csv-dialog .csv-note > i {
+    margin-top: 0.25rem;
+}
+
+.csv-dialog .csv-note > div {
+    display: flex;
+    flex-direction: column;
+}
+
+.csv-dialog .csv-versions,
+.csv-dialog .csv-totals {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    grid-auto-flow: column;
+    gap: 0.6rem;
+}
+
+.csv-dialog :is(.csv-version, .csv-totals > div) {
+    display: flex;
+    flex-direction: column;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--s187-border, #4a4a52);
+    border-radius: var(--s187-radius, 4px);
+    background: var(--s187-bg-item, #35353c);
+}
+
+.csv-dialog .csv-total {
+    font-family: var(--s187-font-heading, inherit);
+    font-size: 1.7rem;
+    line-height: 1.15;
+}
+
+.csv-dialog .csv-progress-line {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.csv-dialog .csv-progress-line span {
+    white-space: nowrap;
+}
+
+.csv-dialog progress {
+    appearance: none;
+    width: 100%;
+    height: 1rem;
+    overflow: hidden;
+    border: 1px solid var(--s187-text-primary, #e8e8ec);
+    border-radius: var(--s187-radius, 4px);
+    background: var(--s187-bg-item, #35353c);
+}
+
+.csv-dialog progress::-webkit-progress-bar { background: var(--s187-bg-item, #35353c); }
+.csv-dialog progress::-webkit-progress-value { background: var(--s187-accent, #7a6ad8); }
+.csv-dialog progress::-moz-progress-bar { background: var(--s187-accent, #7a6ad8); }

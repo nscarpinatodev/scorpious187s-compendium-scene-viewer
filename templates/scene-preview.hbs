@@ -53,6 +53,12 @@
             <i class="fa-solid fa-download"></i> {{localize "CSV.ImportScene"}}
         </button>
     {{/if}}
+    {{#if isStored}}
+        <button type="button" class="csv-labelled csv-primary" data-action="bringBack"
+                data-tooltip="{{localize 'CSV.BringBackHint'}}">
+            <i class="fa-solid fa-box-open"></i> {{localize "CSV.BringBack"}}
+        </button>
+    {{/if}}
     {{#if isWorldScene}}
         <div class="csv-scene-actions">
             <button type="button" class="csv-labelled" data-action="viewScene"

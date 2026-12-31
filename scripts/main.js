@@ -2,6 +2,9 @@ import { MODULE_ID, LIB_ID, SETTINGS } from './constants.js';
 import { registerSettings } from './settings.js';
 import { ScenePreview } from './preview-app.js';
 import { syncPackAccess, closeForbiddenPacks } from './pack-access.js';
+import { bringBackScenes, isStored, storeScenes, getStoragePack } from './scene-storage.js';
+import { SceneStorage } from './storage-app.js';
+import { trackLastViewed } from './last-viewed.js';
 
 let libMissing = false;
 
@@ -39,7 +42,9 @@ Hooks.once('setup', () => {
 });
 
 Hooks.once('ready', () => {
-  if (!libMissing) syncPackAccess();
+  if (libMissing) return;
+  syncPackAccess();
+  if (game.user.isGM) trackLastViewed();
 });
 
 // Core redraws this sidebar whenever a compendium is added or its ownership changes.
@@ -50,20 +55,46 @@ Hooks.on('renderCompendiumDirectory', () => {
 });
 
 /* -------------------------------------------- */
-/*  Compendium context menu                     */
+/*  Context menus                               */
 /* -------------------------------------------- */
 
 /**
  * v14 fires get{DocumentName}ContextOptions from DocumentDirectory#_createContextMenus,
- * so a Scene compendium gives us a proper extension point — no prototype patching.
- * The same hook covers the world Scene sidebar, which is not our business, so
- * only act on Compendium applications.
+ * so both Scene compendiums and the world's Scenes sidebar give us a proper extension
+ * point — no prototype patching. The two get different entries.
  */
 Hooks.on('getSceneContextOptions', (app, entries) => {
   if (libMissing || !game.user.isGM) return;
-  const Compendium = foundry.applications.sidebar.apps.Compendium;
-  if (!(app instanceof Compendium)) return;
+  const { apps, tabs } = foundry.applications.sidebar;
+  if (app instanceof apps.Compendium) addCompendiumEntries(app, entries);
+  else if (app instanceof tabs.SceneDirectory) addWorldEntries(entries);
+});
 
+Hooks.on('getFolderContextOptions', (app, entries) => {
+  if (libMissing || !game.user.isGM || !(app instanceof foundry.applications.sidebar.tabs.SceneDirectory)) return;
+  entries.push({
+    label: 'CSV.StoreAllScenes',
+    icon: 'fa-solid fa-box-archive',
+    onClick: async (event, header) => {
+      const folder = await fromUuid(header.closest('.directory-item').dataset.uuid);
+      if (!folder) return;
+      const folders = [folder, ...folder.getSubfolders(true)].map(({ id }) => id);
+      const ids = game.scenes.filter(scene => folders.includes(scene._source.folder)).map(({ id }) => id);
+      if (ids.length) await storeScenes(ids);
+      else ui.notifications.info(game.i18n.localize('CSV.Storage.EmptyFolder'));
+    },
+  });
+});
+
+function addWorldEntries(entries) {
+  entries.push({
+    label: 'CSV.StoreScene',
+    icon: 'fa-solid fa-box-archive',
+    onClick: (event, li) => storeScenes([li.dataset.entryId]),
+  });
+}
+
+function addCompendiumEntries(app, entries) {
   entries.push({
     label: 'CSV.PreviewScene',
     icon: 'fa-solid fa-map-location-dot',
@@ -79,7 +110,29 @@ Hooks.on('getSceneContextOptions', (app, entries) => {
         ui.notifications.error(game.i18n.localize('CSV.LoadFailed'));
       }
     },
+  }, {
+    label: 'CSV.BringBack',
+    icon: 'fa-solid fa-box-open',
+    group: 'view',
+    // Looked up each time, as this may become the storage compendium while it is open.
+    visible: () => app.collection === getStoragePack(),
+    onClick: (event, li) => bringBackScenes([li.dataset.entryId]),
   });
+}
+
+/* -------------------------------------------- */
+/*  Scenes sidebar                              */
+/* -------------------------------------------- */
+
+Hooks.on('renderSceneDirectory', (app, element) => {
+  if (libMissing || !game.user.isGM || element.querySelector('.csv-open-storage')) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'csv-open-storage';
+  button.innerHTML = '<i class="fa-solid fa-box-archive" inert></i><span></span>';
+  button.querySelector('span').textContent = game.i18n.localize('CSV.Storage.Title');
+  button.addEventListener('click', () => SceneStorage.open());
+  element.querySelector('.directory-header .header-actions')?.after(button);
 });
 
 /* -------------------------------------------- */
@@ -133,5 +186,7 @@ async function showPreview(scene, { layers = null, level = null } = {}) {
 
 Hooks.once('init', () => {
   const module = game.modules.get(MODULE_ID);
-  if (module) module.api = Object.freeze({ openPreview, ScenePreview });
+  if (module) module.api = Object.freeze({
+    openPreview, ScenePreview, storeScenes, bringBackScenes, isStored, openStorage: () => SceneStorage.open(),
+  });
 });

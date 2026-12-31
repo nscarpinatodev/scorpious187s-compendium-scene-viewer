@@ -44,6 +44,23 @@ export function registerSettings() {
     default: {},
   });
 
+  // The id of the compendium that stored scenes go to. Never any scene data.
+  game.settings.register(MODULE_ID, SETTINGS.STORAGE_PACK, {
+    scope: 'world',
+    config: false,
+    type: String,
+    default: '',
+    onChange: () => syncPackAccess(),
+  });
+
+  // When each scene was last on someone's screen, by scene id.
+  game.settings.register(MODULE_ID, SETTINGS.LAST_VIEWED, {
+    scope: 'world',
+    config: false,
+    type: Object,
+    default: {},
+  });
+
   // Remembered layer toggles, written whenever the user flips one.
   game.settings.register(MODULE_ID, SETTINGS.DEFAULT_LAYERS, {
     scope: 'client',

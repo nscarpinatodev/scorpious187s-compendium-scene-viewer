@@ -9,7 +9,10 @@ and foreground, tiles, tokens, drawings, notes, lights, ambient sounds, walls
 and regions, each on its own toggleable layer, in a pan/zoom viewport. Previewing
 writes nothing to your world.
 
-The previewer is for GMs only. Players get no menu entry and cannot open it.
+It can also **move scenes you rarely use out of your world** and into a storage
+compendium, then bring them back as they were. See [Scene Storage](#scene-storage).
+
+Everything here is for GMs only. Players get no menu entries and cannot open it.
 
 Foundry VTT **v14**. Requires
 [Scorpious187's Module Library](https://github.com/nscarpinatodev/scorpious187s-lib)
@@ -45,6 +48,54 @@ active, the library also matches the preview to the device you are wearing.
 - **Missing image warning.** Art that cannot be loaded is outlined in red where it
   should be, and the footer counts it and lists the file paths on hover.
 
+## Scene Storage
+
+Foundry sends every scene in your world to every player when they log in, but only a
+short list of what is in a compendium. Moving old maps into a compendium makes logging
+in faster.
+
+- **Store Scene**: right-click a scene in the Scenes sidebar. **Store All Scenes** does
+  the same for a folder and everything in its subfolders.
+- **Bring Back to World**: right-click a scene in the storage compendium, or use the
+  button in its preview. The normal Import Scene button makes a copy, as it always has.
+- **Scene Storage**: the button at the top of the Scenes sidebar opens a window listing
+  what is in your world and what is in storage, with sizes and when each scene was last
+  viewed. Tick several and move them together. Dates are recorded from this version on.
+
+The first time, it offers to create a compendium called "Scene Storage". That one stays
+closed to players even if you turn off the setting described below.
+
+### What comes back
+
+The same scene, with the same ID and everything in it, in the same folder, order and
+navigation bar position. Links and teleporters work again. If the folder is gone, it is
+made again. Four things are different:
+
+- **It is never made active**, whatever it was before.
+- **The GM who brings it back owns it.** Permissions given to other players are not kept.
+- **Its thumbnail is made again.** It can look broken in the compendium meanwhile.
+- **Explored fog of war is lost.** Foundry deletes it along with a scene.
+
+### Before you store a scene
+
+- **Stored scenes keep only the paths to their images and sounds.** The files are not
+  copied, so leave map modules installed and image files where they are.
+- You are told what will stop working while a scene is stored: teleporters, regions,
+  journal links, macros, actors, items, roll tables and Monk's Active Tile Triggers. If a
+  teleporter leads to it from another scene, you can store that one too. Macros that find
+  a scene by its name are not spotted.
+- The active scene, scenes that someone is viewing, and scenes with a combat are refused.
+
+### If something goes wrong
+
+Each scene is copied, both copies are read back from the server and compared, and only
+then is the one being moved from deleted. If anything differs, it stays where it was and
+you are told what differed. If a move is cut short, the scene is in both places, and the
+Scene Storage window offers to finish. Cancel stops after the scene being moved.
+
+Names of stored scenes are part of the list that Foundry sends to every player, as with
+any compendium, although it is not shown to them.
+
 ## Player access to Scene compendiums
 
 By default the module keeps players out of every Scene compendium in the world, by
@@ -54,6 +105,7 @@ the compendium from them and refuses to open it.
 - This changes your world's compendium configuration. The previous ownership is
   remembered, and put back if you turn the setting off.
 - Turn the setting off *before* disabling the module, or the compendiums stay closed.
+- The Scene Storage compendium stays closed even with the setting off.
 - Scenes inside Adventure compendiums are not covered.
 - Foundry's server does not itself check compendium ownership when asked for a
   document, so this does not stop a player who scripts requests from the browser
@@ -71,6 +123,7 @@ the compendium from them and refuses to open it.
 | Preview lighting | Toolbar moon button, then the darkness slider |
 | Import the scene | Toolbar import button (compendium scenes) |
 | View or activate the scene | Toolbar buttons (world scenes) |
+| Bring the scene back to the world | Toolbar button (stored scenes) |
 
 ## Settings
 
@@ -91,6 +144,23 @@ await api.openPreview(scene);
 `openPreview(scene, {layers, level})` works on any prepared Scene
 document, compendium or world. Scorpious187's HUD UI uses it for the Full preview
 button on its scene bar.
+
+```js
+const summary = await api.storeScenes(['sceneId1', 'sceneId2']);
+await api.bringBackScenes(['sceneId1', 'sceneId2']);
+```
+
+Both ask the same questions and make the same checks as the menus. They return
+`{moved, skipped, failed, warnings, cancelled}`, where the first four are lists of
+`{id, name, reason}`, or `null` if nothing was started. `api.openStorage()` opens the
+window.
+
+## Tests
+
+`node tests/run.mjs` runs the storage code against Foundry's own server database and
+document code, on throwaway worlds in your temporary folder. It needs Node 24 and an
+installed Foundry v14. Set `FOUNDRY_APP` to its `resources/app` folder if it is not in
+the usual place.
 
 ## Notes on v14
 

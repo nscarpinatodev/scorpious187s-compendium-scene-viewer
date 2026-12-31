@@ -1,6 +1,7 @@
 import { MODULE_ID, LIB_ID, SETTINGS, LAYERS, LAYER_KEYS, ZOOM } from './constants.js';
 import { composeScene, sceneRectOf, applyTextureFit } from './scene-composer.js';
 import { LightingOverlay } from './lighting.js';
+import { bringBackScenes, isStored } from './scene-storage.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -117,6 +118,7 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
       zoomOut: ScenePreview.#onZoomOut,
       zoomFit: ScenePreview.#onZoomFit,
       importScene: ScenePreview.#onImportScene,
+      bringBack: ScenePreview.#onBringBack,
       viewScene: ScenePreview.#onViewScene,
       activateScene: ScenePreview.#onActivateScene,
     },
@@ -217,6 +219,7 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     return {
       model,
       canImport: this.#canImport,
+      isStored: isStored(this.#scene),
       isWorldScene: this.#isWorldScene,
       darkness: this.#darknessLevel,
       layers: LAYERS.map(layer => ({
@@ -951,6 +954,13 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onActivateScene() {
     await this.#scene.activate();
     this.#updateSceneActions();
+  }
+
+  /** Move a stored scene back into the world, after which there is nothing here to show. */
+  static async #onBringBack() {
+    const { id } = this.#scene;
+    const summary = await bringBackScenes([id]);
+    if (summary?.moved.some(scene => scene.id === id)) await this.close();
   }
 
   /** Import through core, with the options its own compendium menu uses. */

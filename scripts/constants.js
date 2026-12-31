@@ -7,6 +7,16 @@ export const SETTINGS = {
   SHOW_HIDDEN: 'showHidden',
   LOCK_PACKS: 'lockScenePacks',
   PACK_BACKUP: 'scenePackBackup',
+  STORAGE_PACK: 'storagePack',
+  LAST_VIEWED: 'lastViewed',
+};
+
+/** Scene storage. */
+export const STORAGE = {
+  LABEL: 'Scene Storage',
+  NAME: 'scene-storage',
+  /** The flag on a stored scene that says where it came from. */
+  FLAG: 'stored',
 };
 
 /**

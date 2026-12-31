@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0 — unreleased
+
+**Added**
+
+- **Scene Storage:** move scenes you rarely use into a compendium, so that they no longer load for every player at login, and bring them back with the same ID, contents, folder and order. Use Store Scene and Store All Scenes in the Scenes sidebar, and Bring Back to World in the storage compendium or a preview.
+- **Safe moves:** each copy is read back from the server and compared before the original is deleted. A move that was cut short can be finished later.
+- **Link check:** before storing, see which teleporters, journals, macros and other links will stop working in the meantime.
+- **Scene Storage window:** opened from the Scenes sidebar. Lists every scene with its size and when it was last viewed, and moves several at once.
+- **For macros:** `storeScenes(ids)` and `bringBackScenes(ids)`.
+
+**Good to know**
+
+- Stored scenes keep only the paths to their images, so leave map modules and image files in place.
+- Explored fog of war is lost when a scene is stored, and the GM who brings it back becomes its owner.
+
 ## 0.2.0 — 2026-12-22
 
 **Please read before updating**
