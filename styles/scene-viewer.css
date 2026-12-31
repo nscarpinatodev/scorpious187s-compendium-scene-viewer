@@ -675,7 +675,8 @@
 /* The button in the Scenes sidebar takes Foundry's own look. */
 .csv-open-storage {
     flex: none;
-    width: 100%;
+    width: auto;
+    margin-inline: 8px;
 }
 
 /* ---------------------------------------------- */

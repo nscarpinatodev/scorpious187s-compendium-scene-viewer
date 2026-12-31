@@ -21,6 +21,10 @@ test('finds every kind of link, and leaves out links between scenes stored toget
   await make('JournalEntry', { name: 'Notes', pages: [{ name: 'Door', type: 'text', text: { content: `<p>@UUID[Scene.${target.id}]{Crypt}</p>` } }, { name: 'Other', type: 'text' }] });
   await make('Macro', { name: 'Jump', type: 'script', command: `game.scenes.get('${target.id}').view()` });
   await make('Actor', { name: 'Guide', type: 'character', items: [{ name: 'Map', type: 'gear', flags: { world: { to: target.id } } }] });
+  // The D&D 5e system notes the last token each actor moved, on the actor and on unlinked tokens.
+  const lastMoved = { dnd5e: { lastMovedToken: `Scene.${target.id}.Token.abcdefghijklmnop` } };
+  const walker = await make('Actor', { name: 'Walker', type: 'character', flags: lastMoved });
+  await make('Scene', { name: 'Yard', active: false, tokens: [{ name: 'Walker', actorId: walker.id, actorLink: false, delta: { flags: lastMoved } }] });
   await make('Item', { name: 'Chart', type: 'gear', flags: { world: { to: `Scene.${target.id}` } } });
   await make('RollTable', { name: 'Places', results: [{ type: 'document', name: 'Crypt', documentUuid: target.uuid, range: [1, 1] }] });
 

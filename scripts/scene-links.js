@@ -11,8 +11,11 @@ import { MODULE_ID } from './constants.js';
 
 const ID = /\b[A-Za-z0-9]{16}\b/g;
 
-/** Where a document came from is not a link to it, and neither are our own notes. */
-const IGNORED = new Set(['_stats', '_id', MODULE_ID]);
+/**
+ * Where a document came from is not a link to it, and neither are our own notes, nor
+ * the D&D 5e system's note of which token an actor moved last.
+ */
+const IGNORED = new Set(['_stats', '_id', MODULE_ID, 'lastMovedToken']);
 
 /** The kinds of link, in the order they are reported. */
 const KINDS = ['Teleporter', 'Behavior', 'ActiveTile', 'Tile', 'Region', 'Scene', 'Journal', 'Macro', 'Actor', 'Item', 'Table'];
