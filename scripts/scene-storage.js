@@ -170,6 +170,26 @@ async function readScene(id, pack) {
   return result?.find(source => source._id === id) ?? null;
 }
 
+/** A scene's data as this version of Foundry, the game system and the modules read it. */
+const upToDate = source => sceneClass().fromSource(foundry.utils.deepClone(source)).toObject();
+
+/**
+ * How a scene in the world differs from its stored copy. Data saved by an older version
+ * of the game system is brought up to date when it is saved again, which is not a
+ * difference: both would then read the same.
+ */
+function worldDifferences(stored, world, ignore) {
+  const options = { ignore, moduleId: MODULE_ID };
+  const differences = compareScenes(stored, world, options);
+  if (!differences.length) return differences;
+  try {
+    return compareScenes(upToDate(stored), upToDate(world), options);
+  } catch (err) {
+    console.error(`${MODULE_ID} |`, err);
+    return differences;
+  }
+}
+
 /** Say in words how two copies differ. */
 function describeDifference([first, ...rest]) {
   const what = first.type
@@ -223,14 +243,12 @@ const listOf = names => new Intl.ListFormat(game.i18n.lang, { type: 'conjunction
 /* -------------------------------------------- */
 
 /** A scene's data as it will be stored, with a note of where it goes back to. */
-function toStored(scene, pack) {
-  const data = scene.toCompendium(pack, {
-    keepId: true, clearSort: false, clearSource: false, clearOwnership: false, clearState: false,
-  });
+function toStored(scene, original) {
+  const data = foundry.utils.deepClone(original);
   const folders = scene.folder ? [scene.folder, ...scene.folder.getParentFolders()].reverse() : [];
   const note = {
     date: Date.now(),
-    size: sizeOf(scene._source),
+    size: sizeOf(original),
     folder: scene.folder?.id ?? null,
     path: folders.map(folder => ({ id: folder.id, name: folder.name })),
     sort: data.sort,
@@ -247,6 +265,24 @@ function toStored(scene, pack) {
 const ownedByMe = () => ({
   default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, [game.user.id]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER,
 });
+
+/**
+ * Save a scene in storage exactly as given. Foundry would first bring the data up to
+ * date and drop what no active module or system lays claim to, and modules would add
+ * notes of their own. Then the copy could not be told from a damaged one, and data of a
+ * module that happens to be off would be lost.
+ */
+async function createExactly(source, pack) {
+  const Exact = class extends sceneClass() {
+    /** What is sent to the server. @override */
+    toJSON() {
+      return source;
+    }
+  };
+  await Exact.database.create(Exact, {
+    data: [foundry.utils.deepClone(source)], pack: pack.collection, keepId: true, noHook: true,
+  });
+}
 
 /** A move that did not happen, for a reason worth telling the user. */
 class NotMoved extends Error {
@@ -291,14 +327,14 @@ async function storeScene(id, pack, replace) {
   refuse();
   if (wouldLoseFiles(scene._source)) throw new NotMoved(t('Storage.HasFiles'), { skipped: true });
 
-  const cls = sceneClass();
-  const data = toStored(scene, pack);
+  const source = await readScene(id);
+  if (!source) throw new NotMoved(t('Storage.OriginalGone'));
+  const data = toStored(scene, source);
   if (await readScene(id, pack)) {
     if (!replace) throw new NotMoved(t('Storage.AlreadyStored'), { skipped: true });
-    // Foundry goes by what this client knows to be there, so have it know.
-    await pack.getDocuments({ _id: id });
-    await cls.createOrReplaceDocuments([data], { pack: pack.collection });
-  } else await cls.create(data, { pack: pack.collection, keepId: true });
+    await removeStored(pack, id);
+  }
+  await createExactly(data, pack);
 
   const [original, copy] = await Promise.all([readScene(id), readScene(id, pack)]);
   if (!original) throw new NotMoved(t('Storage.OriginalGone'));
@@ -367,7 +403,7 @@ export async function runStore(ids, ask) {
     const stored = index.has(scene.id) ? await readScene(scene.id, pack) : null;
     if (stored) {
       const world = await readScene(scene.id);
-      const same = !compareScenes(world, stored, { ignore: STORING_CHANGES, moduleId: MODULE_ID }).length;
+      const same = !worldDifferences(stored, world, STORING_CHANGES).length;
       if (!same && !await ask.replaceStored({ world, stored, storedDate: storedDate(stored) })) {
         summary.skipped.push({ id: scene.id, name: scene.name, reason: t('Storage.AlreadyStored') });
         continue;
@@ -432,7 +468,7 @@ async function bringBackScene(id, pack, how) {
   // Already back, and as it should be: all that is left is to clear the stored copy.
   if (how === 'same') {
     const world = await readScene(id);
-    if (world && !compareScenes(stored, world, { ignore: RESTORING_CHANGES, moduleId: MODULE_ID }).length) {
+    if (world && !worldDifferences(stored, world, RESTORING_CHANGES).length) {
       await removeStored(pack, id);
       return null;
     }
@@ -459,22 +495,23 @@ async function bringBackScene(id, pack, how) {
     if (foundry.utils.isEmpty(data.flags[MODULE_ID])) delete data.flags[MODULE_ID];
   }
 
-  // Leaving out the thumbnail has Foundry make a new one.
+  // Leaving out the thumbnail has Foundry make a new one. Modules are told of the scene
+  // once it is there, but may not change it on its way in.
   let scene;
   const replacing = existing && (how === 'replace');
   if (replacing) {
-    const { replaced } = await cls.createOrReplaceDocuments([{ ...data, thumb: existing._source.thumb }]);
+    const { replaced } = await cls.createOrReplaceDocuments([{ ...data, thumb: existing._source.thumb }], { noHook: true });
     [scene] = replaced;
   } else {
     const asCopy = existing && (how === 'copy');
     if (asCopy) delete data._id;
-    scene = await cls.create(data, { keepId: !asCopy, renderSheet: false });
+    scene = await cls.create(data, { keepId: !asCopy, renderSheet: false, noHook: true });
   }
   if (!scene) throw new NotMoved(t('Storage.NoWorldCopy'));
 
   const world = await readScene(scene.id);
   const differences = world
-    ? compareScenes(stored, world, { ignore: [...RESTORING_CHANGES, '_id'], moduleId: MODULE_ID })
+    ? worldDifferences(stored, world, [...RESTORING_CHANGES, '_id'])
     : [{ path: '_id' }];
   for (const [key, value] of Object.entries(placement)) if (world && ((world[key] ?? null) !== (value ?? null))) differences.push({ path: key });
   if (differences.length) {
@@ -511,7 +548,7 @@ export async function runBringBack(ids, ask) {
     if (existing && index.has(id)) {
       const [world, stored] = await Promise.all([readScene(id), readScene(id, pack)]);
       if (world && stored) {
-        const same = !compareScenes(stored, world, { ignore: RESTORING_CHANGES, moduleId: MODULE_ID }).length;
+        const same = !worldDifferences(stored, world, RESTORING_CHANGES).length;
         const refusal = whyNotStore(existing);
         how = same ? 'same' : await ask.replaceWorld({
           world, stored, storedDate: storedDate(stored), refusal: refusal?.reason ?? null, several: wanted.size > 1,
@@ -584,7 +621,7 @@ export async function findUnfinished() {
     if (!world || !stored) continue;
     unfinished.push({
       id, name: world.name,
-      same: !compareScenes(world, stored, { ignore: RESTORING_CHANGES, moduleId: MODULE_ID }).length,
+      same: !worldDifferences(stored, world, RESTORING_CHANGES).length,
       // Whichever copy was written last is where the scene was going.
       storing: (stored._stats.modifiedTime ?? 0) >= (world._stats.modifiedTime ?? 0),
     });
