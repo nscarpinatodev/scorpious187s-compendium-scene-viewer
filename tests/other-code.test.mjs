@@ -91,6 +91,64 @@ for (const way of ['stored', 'brought back']) {
   });
 }
 
+/** Have the game system make up an id for parts that were saved without one, as D&D 5e's effects do. */
+function partsGetIds() {
+  const { ArrayField, SchemaField, StringField } = foundry.data.fields;
+  CONFIG.Item.dataModels.gear = class extends foundry.abstract.TypeDataModel {
+    static defineSchema() {
+      return { parts: new ArrayField(new SchemaField({ _id: new StringField(), name: new StringField() })) };
+    }
+    static migrateData(source, ...args) {
+      for (const part of source.parts ?? []) part._id ||= foundry.utils.randomID();
+      return super.migrateData(source, ...args);
+    }
+  };
+}
+const partsOf = source => source.tokens[0].delta.items[0].system.parts;
+
+async function sceneWithParts() {
+  const actor = await make('Actor', { name: 'Smith', type: 'character' });
+  const scene = await make('Scene', { name: 'Parts', active: false, tokens: [{ name: 'Smith', actorId: actor.id,
+    delta: { items: [{ name: 'Axe', type: 'gear', system: { parts: [{ name: 'Blade' }, { name: 'Shaft' }] } }] } }] });
+  partsGetIds();
+  return scene.id;
+}
+
+test('an id that is made up anew each time old data is read does not keep a scene in storage', async () => {
+  const id = await sceneWithParts();
+  assert.deepEqual((await runStore([id], answers())).failed, []);
+  const back = await runBringBack([id], answers());
+  assert.deepEqual([back.moved.length, back.failed], [1, []]);
+  const parts = partsOf(await world.serverSource('Scene', id));
+  assert.deepEqual(parts.map(part => part.name), ['Blade', 'Shaft']);
+});
+
+test('a part that really changed on the way back is still caught, made-up id or not', async () => {
+  const id = await sceneWithParts();
+  assert.deepEqual((await runStore([id], answers())).failed, []);
+  const { migrateData } = CONFIG.Item.dataModels.gear;
+  let damage = true;
+  CONFIG.Item.dataModels.gear.migrateData = function(source, ...args) {
+    if (damage && source.parts?.length === 2) source.parts[1].name = 'Lost';
+    return migrateData.call(this, source, ...args);
+  };
+  const { create } = CONFIG.Scene.documentClass;
+  CONFIG.Scene.documentClass.create = async function(...args) {
+    try {
+      return await create.apply(this, args);
+    } finally {
+      damage = false;
+    }
+  };
+  try {
+    const back = await runBringBack([id], answers());
+    assert.deepEqual([back.moved.length, back.failed.length], [0, 1]);
+  } finally {
+    CONFIG.Scene.documentClass.create = create;
+  }
+  await assertPlaces(world, { inWorld: [], inStorage: [id] });
+});
+
 test('text counts as the same however its tags are closed, but not if a word differs', async () => {
   const { compareScenes } = await import('../scripts/scene-compare.js');
   const scene = text => ({ tokens: [{ _id: 'token00000000000', delta: { text } }] });

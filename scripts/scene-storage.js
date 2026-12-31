@@ -173,17 +173,36 @@ async function readScene(id, pack) {
 /** A scene's data as this version of Foundry, the game system and the modules read it. */
 const upToDate = source => sceneClass().fromSource(foundry.utils.deepClone(source)).toObject();
 
+/** Every id in a scene's data, at any depth. */
+function idsIn(value, ids = new Set()) {
+  if (!value || (typeof value !== 'object')) return ids;
+  if (value._id) ids.add(value._id);
+  for (const inner of Object.values(value)) idsIn(inner, ids);
+  return ids;
+}
+
+/** Take out the ids that are not among the given ones. */
+function keepIds(value, ids) {
+  if (!value || (typeof value !== 'object')) return value;
+  if (value._id && !ids.has(value._id)) delete value._id;
+  for (const inner of Object.values(value)) keepIds(inner, ids);
+  return value;
+}
+
 /**
  * How a scene in the world differs from its stored copy. Data saved by an older version
  * of the game system is brought up to date when it is saved again, which is not a
- * difference: both would then read the same.
+ * difference: both would then read the same. Except for ids that old data did not have,
+ * such as those of an effect's changes: these are made up at random on every reading. An
+ * id that was stored has to be there.
  */
 function worldDifferences(stored, world, ignore) {
   const options = { ignore, moduleId: MODULE_ID };
   const differences = compareScenes(stored, world, options);
   if (!differences.length) return differences;
   try {
-    return compareScenes(upToDate(stored), upToDate(world), options);
+    const ids = idsIn(stored);
+    return compareScenes(keepIds(upToDate(stored), ids), keepIds(upToDate(world), ids), options);
   } catch (err) {
     console.error(`${MODULE_ID} |`, err);
     return differences;
