@@ -13,7 +13,8 @@
 **Good to know**
 
 - Stored scenes keep only the paths to their images, so leave map modules and image files in place.
-- Explored fog of war is lost when a scene is stored, and the GM who brings it back becomes its owner.
+- Explored fog of war is lost when a scene is stored, as are Sequencer's lasting effects on its tokens. The GM who brings it back becomes its owner.
+- Keep the modules a scene uses turned on when storing it and when bringing it back.
 
 ## 0.2.0 — 2026-12-22
 

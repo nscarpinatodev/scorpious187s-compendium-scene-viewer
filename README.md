@@ -85,6 +85,13 @@ made again. Four things are different:
   teleporter leads to it from another scene, you can store that one too. Macros that find
   a scene by its name are not spotted.
 - The active scene, scenes that someone is viewing, and scenes with a combat are refused.
+- **Keep the modules a scene uses turned on**, both when storing it and when bringing it
+  back. A scene with a region behavior from a module that is off is refused, and Foundry
+  drops token data of such a module as the scene comes back.
+- Data from an older version of your game system is stored as it is, and brought up to
+  date by Foundry when the scene comes back.
+- **Sequencer's lasting effects are lost** for tokens in the scene, such as auras and
+  lantern glows. Sequencer deletes them along with a scene.
 
 ### If something goes wrong
 
