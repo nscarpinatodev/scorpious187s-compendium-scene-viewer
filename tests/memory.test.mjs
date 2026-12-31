@@ -52,11 +52,21 @@ async function storedScenes(count) {
 
 test('bringing many scenes back holds the pictures of one at a time', async () => {
   const ids = await storedScenes(8);
-  openCanvas();
+  const open = await make('Scene', { name: 'Open', active: false });
+  openCanvas(open);
   const { moved, failed } = await runBringBack(ids, answers());
   assert.deepEqual([moved.length, failed], [8, []]);
   assert.equal(most, 3, 'pictures loaded at once');
   assert.equal(cache.size, 0, 'pictures left behind');
+  await assertPlaces(world, { inWorld: [...ids, open.id], inStorage: [] });
+});
+
+test('a scene still moves if its pictures cannot be released', async () => {
+  const ids = await storedScenes(2);
+  openCanvas();
+  PIXI.Assets.unload = () => { throw new Error('stuck'); };
+  const { moved, failed } = await runBringBack(ids, answers());
+  assert.deepEqual([moved.length, failed], [2, []]);
   await assertPlaces(world, { inWorld: ids, inStorage: [] });
 });
 
@@ -70,8 +80,11 @@ test('pictures that were loaded before stay loaded', async () => {
 
 test('pictures of a scene that is opened meanwhile stay loaded', async () => {
   const ids = await storedScenes(2);
+  const opened = await make('Scene', { name: 'Opened', active: false,
+    levels: [{ _id: 'levelOne00000000', name: 'Ground', background: { src: 'maps/0.webp' } }],
+    tokens: [{ name: 'Barrel', texture: { src: 'tiles/1.webp' } }] });
   openCanvas();
-  whileDrawing = () => { canvas.scene = { levels: [{ background: { src: 'maps/0.webp' } }], tiles: [], tokens: [{ texture: { src: 'tiles/1.webp' } }] }; };
+  whileDrawing = () => { canvas.scene = opened; };
   await runBringBack(ids, answers());
   assert.deepEqual([...cache].sort(), ['maps/0.webp', 'tiles/1.webp']);
 });

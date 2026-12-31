@@ -267,9 +267,9 @@ const ownedByMe = () => ({
 });
 
 /** The pictures that Foundry loads to make a thumbnail of a scene, or to show it. */
-const picturesOf = scene => new Set([
-  ...(scene?.levels ?? []).flatMap(level => [level.background?.src, level.foreground?.src, level.fog?.src]),
-  ...[...(scene?.tiles ?? []), ...(scene?.tokens ?? [])].map(placed => placed.texture?.src),
+const picturesOf = source => new Set([
+  ...(source?.levels ?? []).flatMap(level => [level.background?.src, level.foreground?.src, level.fog?.src]),
+  ...[...(source?.tiles ?? []), ...(source?.tokens ?? [])].map(placed => placed.texture?.src),
 ].filter(Boolean));
 
 /**
@@ -279,19 +279,25 @@ const picturesOf = scene => new Set([
  */
 async function releasingPictures(source, create) {
   if (!canvas.ready) return create();
-  const { cache } = PIXI.Assets;
-  const loaded = [...picturesOf(source)].filter(src => !cache.has(src));
+  const loaded = [...picturesOf(source)].filter(src => !PIXI.Assets.cache.has(src));
   try {
     return await create();
   } finally {
+    await release(loaded);
+  }
+}
+
+/** Unload pictures, except those on screen. Never throws: the move itself went well. */
+async function release(pictures) {
+  try {
     // Someone may have gone to a scene that shows the same pictures in the meantime.
-    if (!canvas.loading) {
-      const shown = picturesOf(canvas.scene);
-      for (const src of loaded) {
-        if (!cache.has(src) || shown.has(src)) continue;
-        await PIXI.Assets.unload(src).catch(err => console.warn(`${MODULE_ID} | ${src} stays loaded:`, err));
-      }
+    if (canvas.loading) return;
+    const shown = picturesOf(canvas.scene?._source);
+    for (const src of pictures) {
+      if (PIXI.Assets.cache.has(src) && !shown.has(src)) await PIXI.Assets.unload(src);
     }
+  } catch (err) {
+    console.warn(`${MODULE_ID} | Some pictures stay loaded:`, err);
   }
 }
 
