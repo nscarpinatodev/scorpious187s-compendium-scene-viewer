@@ -69,11 +69,13 @@ closed to players even if you turn off the setting described below.
 
 The Scene Storage window shows your scenes in their folders, each with its thumbnail, how
 many tokens and notes are on it, its size and when it was last viewed. Last viewed dates
-are recorded since version 0.3.0.
+are recorded since version 0.3.0. For scenes in storage, it shows when they were stored
+instead, and you see their tokens and notes in the preview.
 
-- **Click a map to preview it** beside the window, which moves over if that makes room, with everything that is on it. Previous
-  map and Next map, at the bottom of the preview, go through the list as you have it:
-  filtered, sorted, and without the folders that are closed.
+- **Click a map to preview it** beside the window, with everything that is on it. The
+  window moves over if that makes room. Previous map and Next map, at the bottom of the
+  preview, go through the list as you have it: filtered, sorted, and without the folders
+  that are closed.
 - **Filter** by the name of a scene or a folder, and click a column heading to sort.
 - **Turn off Group by folder** for one list, with the biggest scenes first.
 - **Make pictures** appears when scenes in your world have no thumbnail, or one whose file
