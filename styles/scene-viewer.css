@@ -378,6 +378,53 @@
     text-align: right;
 }
 
+/* Stepping through the list that the scene was picked from. */
+.csv-preview .csv-browse {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.45rem 0.6rem;
+    background: var(--s187-bg-secondary, #2b2b30);
+    border-top: 1px solid var(--s187-border, #4a4a52);
+    color: var(--s187-text-primary, #e8e8ec);
+    font-family: var(--s187-font-body, inherit);
+    font-size: 0.875rem;
+}
+
+.csv-preview .csv-browse button {
+    flex: none;
+    width: auto;
+    height: 2.1rem;
+    min-height: 0;
+    padding: 0 0.9rem;
+    border: 1px solid var(--s187-border, #4a4a52);
+    border-radius: var(--s187-radius, 4px);
+    background: var(--s187-bg-item, #35353c);
+    color: inherit;
+    font-family: inherit;
+    font-size: inherit;
+    text-shadow: none;
+    cursor: pointer;
+}
+
+.csv-preview .csv-browse button:hover {
+    background: var(--s187-bg-item-hover, #43434c);
+}
+
+.csv-preview .csv-browse button:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+.csv-preview .csv-place {
+    flex: 1;
+    overflow: hidden;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 /* ---------------------------------------------- */
 /*  Scene Storage                                 */
 /* ---------------------------------------------- */
@@ -558,13 +605,46 @@
     display: flex;
     flex: none;
     align-items: center;
-    justify-content: space-between;
     gap: 0.75rem;
     padding: 0.75rem 0.9rem;
 }
 
+.csv-storage .csv-count {
+    margin-left: auto;
+    text-align: right;
+}
+
+.csv-storage .csv-group {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.45rem;
+    cursor: pointer;
+}
+
+.csv-storage .csv-lost-pictures {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0 0.9rem 0.75rem;
+    padding: 0.35rem 0.35rem 0.35rem 0.75rem;
+    border: 1px solid var(--s187-border, #4a4a52);
+    border-radius: var(--s187-radius, 4px);
+    background: var(--s187-bg-secondary, #2b2b30);
+}
+
+.csv-storage .csv-lost-pictures > span {
+    flex: 1;
+}
+
+.csv-storage .csv-lost-pictures[hidden] {
+    display: none;
+}
+
 .csv-storage input.csv-filter {
-    width: 18rem;
+    flex: 0 1 15rem;
+    min-width: 6rem;
     height: 2.1rem;
     font-family: inherit;
 }
@@ -586,6 +666,8 @@
     border-collapse: separate;
     border-spacing: 0;
     table-layout: fixed;
+    /* Foundry hides what overflows a table, which would stop the headings from staying in view. */
+    overflow: visible;
     background: none;
     font-size: 0.875rem;
 }
@@ -605,7 +687,7 @@
     overflow-wrap: anywhere;
 }
 
-.csv-storage thead th {
+.csv-storage thead :is(th, td) {
     position: sticky;
     top: 0;
     z-index: 1;
@@ -627,10 +709,189 @@
     display: none;
 }
 
-.csv-storage table .csv-col-tick { width: 2.75rem; padding-left: 0.75rem; }
-.csv-storage table .csv-col-folder { width: 30%; }
-.csv-storage table .csv-col-size { width: 6rem; text-align: right; font-variant-numeric: tabular-nums; }
-.csv-storage table .csv-col-date { width: 9.5rem; padding-right: 0.75rem; text-align: right; }
+.csv-storage table .csv-col-tick { width: 2.5rem; padding-left: 0.75rem; }
+.csv-storage table .csv-col-size { width: 5.5rem; text-align: right; font-variant-numeric: tabular-nums; }
+.csv-storage table .csv-col-date { width: 8rem; text-align: right; }
+.csv-storage table .csv-col-preview { width: 3.5rem; padding: 0 0.6rem 0 0; text-align: right; }
+
+/* A scene or folder steps in by how deep it is, past a line for each folder around it. */
+.csv-storage tbody .csv-col-name {
+    padding: 0;
+    background: repeating-linear-gradient(to right, transparent 0 0.5rem, var(--s187-border, #4a4a52) 0.5rem calc(0.5rem + 1px), transparent calc(0.5rem + 1px) 1.4rem)
+        no-repeat left / calc(var(--csv-depth) * 1.4rem) 100% border-box;
+}
+
+.csv-storage tbody .csv-col-name > div {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    padding-left: calc(var(--csv-depth) * 1.4rem);
+}
+
+.csv-storage .window-content .csv-col-name > div > button {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: flex-start;
+    min-width: 0;
+    height: auto;
+    min-height: 2.2rem;
+    padding: 0;
+    border: none;
+    background: none;
+    text-align: left;
+}
+
+.csv-storage .csv-name {
+    overflow: hidden;
+    font-size: 0.95rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.csv-storage tbody tr.csv-folder {
+    background: var(--s187-bg-secondary, #2b2b30);
+}
+
+.csv-storage tbody tr.csv-folder > * {
+    padding-block: 0;
+}
+
+.csv-storage .window-content .csv-folder .csv-col-name button {
+    gap: 0.5rem;
+}
+
+.csv-storage .csv-folder .csv-caret {
+    width: 1rem;
+    font-size: 0.8rem;
+    text-align: center;
+}
+
+.csv-storage .csv-closed .csv-caret {
+    transform: rotate(-90deg);
+}
+
+/* Outlined, since a folder can be the very colour of the background. */
+.csv-storage .csv-colored {
+    -webkit-text-stroke: 2px var(--s187-text-primary, #e8e8ec);
+    paint-order: stroke fill;
+}
+
+.csv-storage .csv-folder-count {
+    flex: none;
+    font-weight: normal;
+}
+
+.csv-storage tbody tr.csv-scene {
+    scroll-margin-top: 2.6rem;
+}
+
+.csv-storage tbody tr.csv-scene > * {
+    padding-block: 0.3rem;
+}
+
+.csv-storage tbody tr.csv-scene > .csv-col-name {
+    padding-block: 0;
+}
+
+.csv-storage .window-content .csv-scene .csv-col-name button {
+    gap: 0.75rem;
+    padding-block: 0.3rem;
+}
+
+/* Foundry's thumbnails are three times as wide as they are high. */
+.csv-storage .csv-thumb {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 8.625rem;
+    height: 2.875rem;
+    overflow: hidden;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    font-size: 0.8rem;
+    font-weight: normal;
+}
+
+.csv-storage .csv-thumb img {
+    width: 100%;
+    height: 100%;
+    border: none;
+    object-fit: cover;
+}
+
+.csv-storage .csv-thumb.csv-lost {
+    border: 1px dashed currentColor;
+}
+
+.csv-storage .csv-thumb:not(.csv-lost) > span,
+.csv-storage .csv-thumb.csv-lost > img {
+    display: none;
+}
+
+.csv-storage .csv-previewed .csv-thumb {
+    outline: 3px solid var(--s187-accent, #7a6ad8);
+}
+
+.csv-storage .csv-about {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+    line-height: 1.3;
+}
+
+.csv-storage .csv-about > span:first-child {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.csv-storage .csv-detail {
+    overflow: hidden;
+    font-size: 0.8rem;
+    font-weight: normal;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* In a narrow window, leave room for the names. */
+.csv-storage .csv-table-wrap {
+    container-type: inline-size;
+}
+
+@container (max-width: 40rem) {
+    .csv-storage table .csv-col-date {
+        display: none;
+    }
+
+    .csv-storage .csv-thumb {
+        width: 5.25rem;
+        height: 2.25rem;
+    }
+
+    .csv-storage .window-content .csv-scene .csv-col-name button {
+        gap: 0.5rem;
+    }
+}
+
+.csv-storage .window-content button.csv-eye {
+    width: 2.1rem;
+    min-height: 2.1rem;
+    padding: 0;
+    background: var(--s187-bg-primary, #232327);
+}
+
+.csv-storage .window-content button.csv-eye:hover {
+    background: var(--s187-bg-item-hover, #43434c);
+}
+
+.csv-storage .window-content .csv-previewed button.csv-eye {
+    background: var(--s187-btn-bg, #7a6ad8);
+    color: var(--s187-btn-text, #ffffff);
+}
 
 .csv-storage .window-content thead button {
     min-height: 0;
@@ -641,8 +902,13 @@
     background: none;
 }
 
+.csv-storage .window-content thead .csv-col-name button {
+    justify-content: flex-start;
+    text-align: left;
+}
+
 .csv-storage .csv-badge {
-    display: inline-block;
+    flex: none;
     margin-left: 0.4rem;
     padding: 0 0.4rem;
     border: 1px solid currentColor;

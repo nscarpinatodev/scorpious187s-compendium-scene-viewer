@@ -1,6 +1,7 @@
 import { MODULE_ID, SETTINGS, STORAGE } from './constants.js';
 import { compareScenes } from './scene-compare.js';
 import { findSceneLinks, brokenLinks } from './scene-links.js';
+import { storedPath } from './scene-tree.js';
 import * as dialogs from './storage-dialogs.js';
 
 /**
@@ -39,9 +40,10 @@ export const isMoving = () => busy;
 
 /**
  * Run one job at a time, for GMs only.
+ * @internal
  * @returns {Promise<*>}  What the job returns, or null if it may not run.
  */
-async function exclusively(job) {
+export async function exclusively(job) {
   if (!game.user.isGM) {
     ui.notifications.warn(t('Storage.GMOnly'));
     return null;
@@ -127,21 +129,24 @@ async function preparePack(ask, { create = true } = {}) {
  */
 async function readIndex(pack) {
   const operation = {
-    query: {}, index: true, pack: pack.collection, indexFields: ['_id', 'name', `flags.${MODULE_ID}.${STORAGE.FLAG}`],
+    query: {}, index: true, pack: pack.collection, indexFields: ['_id', 'name', 'thumb', `flags.${MODULE_ID}.${STORAGE.FLAG}`],
   };
   const { result } = await foundry.helpers.SocketInterface.dispatch('modifyDocument', { type: 'Scene', action: 'get', operation });
   return new Map(result.map(entry => [entry._id, entry]));
 }
 
-/** What the window lists: every stored scene, without loading any of them. */
+/**
+ * What the window lists: every stored scene, without loading any of them.
+ * @returns {Promise<{id: string, name: string, thumb: string|null, date: number|null, size: number|null, path: object[]}[]>}
+ */
 export async function listStored() {
   const pack = getStoragePack();
   if (!game.user.isGM || !pack) return [];
   return Array.from(await readIndex(pack), ([, entry]) => {
     const note = noteOf(entry);
     return {
-      id: entry._id, name: entry.name, date: note.date ?? null, size: note.size ?? null,
-      folder: (note.path ?? []).map(f => f.name).join(' / '),
+      id: entry._id, name: entry.name, thumb: entry.thumb || null, date: note.date ?? null, size: note.size ?? null,
+      path: storedPath(note.path),
     };
   });
 }
@@ -252,7 +257,31 @@ export function whyNotStore(scene) {
  */
 function wouldLoseFiles(source) {
   const { thumb, ...rest } = source;
-  return JSON.stringify(rest).includes(`assets/scenes/${source._id}`);
+  return isNamedAfter(source, JSON.stringify(rest));
+}
+
+const isNamedAfter = (source, text) => !!text?.includes(`assets/scenes/${source._id}`);
+
+/** Is there a file at this address, as far as can be told without waiting for long? */
+const canLoad = src => foundry.utils.fetchWithTimeout(src, { method: 'HEAD' }, { timeoutMs: 5000 }).then(() => true, () => false);
+
+/**
+ * A scene's thumbnail, as it can be kept once this copy of the scene is deleted: if its
+ * file would be deleted too, the picture itself, for Foundry to make another file of.
+ */
+async function lastingPicture(source) {
+  const { thumb } = source;
+  if (!isNamedAfter(source, thumb)) return thumb;
+  try {
+    const response = await foundry.utils.fetchWithTimeout(thumb);
+    const type = response.headers.get('content-type') ?? '';
+    if (!type.startsWith('image/')) return thumb;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return `data:${type};base64,${btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''))}`;
+  } catch (err) {
+    console.warn(`${MODULE_ID} | The thumbnail of ${source.name} is not kept:`, err);
+    return thumb;
+  }
 }
 
 const listOf = names => new Intl.ListFormat(game.i18n.lang, { type: 'conjunction' }).format(names);
@@ -292,15 +321,15 @@ const picturesOf = source => new Set([
 ].filter(Boolean));
 
 /**
- * Create a scene, then let go of the pictures that were loaded for its thumbnail. Foundry
- * holds on to them until another scene is viewed, at full size, so moving a few hundred
- * scenes filled the graphics card and crashed the page.
+ * Do something that has Foundry make a scene's thumbnail, then let go of the pictures that
+ * were loaded for it. Foundry holds on to them until another scene is viewed, at full size,
+ * so moving a few hundred scenes filled the graphics card and crashed the page.
+ * @internal
  */
-async function releasingPictures(source, create) {
-  if (!canvas.ready) return create();
+export async function releasingPictures(source, job) {
   const loaded = [...picturesOf(source)].filter(src => !PIXI.Assets.cache.has(src));
   try {
-    return await create();
+    return await job();
   } finally {
     await release(loaded);
   }
@@ -384,6 +413,7 @@ async function storeScene(id, pack, replace) {
   const source = await readScene(id);
   if (!source) throw new NotMoved(t('Storage.OriginalGone'));
   const data = toStored(scene, source);
+  data.thumb = await lastingPicture(source);
   if (await readScene(id, pack)) {
     if (!replace) throw new NotMoved(t('Storage.AlreadyStored'), { skipped: true });
     await removeStored(pack, id);
@@ -549,8 +579,10 @@ async function bringBackScene(id, pack, how) {
     if (foundry.utils.isEmpty(data.flags[MODULE_ID])) delete data.flags[MODULE_ID];
   }
 
-  // Leaving out the thumbnail has Foundry make a new one. Modules are told of the scene
+  // Without a thumbnail, Foundry makes a new one if it can. Modules are told of the scene
   // once it is there, but may not change it on its way in.
+  const picture = await lastingPicture({ ...stored, thumb });
+  if (picture && (picture.startsWith('data:') || await canLoad(picture))) data.thumb = picture;
   let scene;
   const replacing = existing && (how === 'replace');
   if (replacing) {

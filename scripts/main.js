@@ -148,6 +148,9 @@ const opening = new Map();
  * @param {object} [options]
  * @param {Record<string, boolean>|null} [options.layers]  Force a layer state.
  * @param {string|null} [options.level]       Force a displayed level.
+ * @param {object} [options.position]         Where to open a new window.
+ * @param {ScenePreview|null} [options.replace]   A preview whose place this one takes.
+ * @param {import('./preview-app.js').SceneBrowser|null} [options.browse]   The list it was picked from.
  * @returns {Promise<ScenePreview|null>}
  */
 export async function openPreview(scene, options = {}) {
@@ -163,21 +166,33 @@ export async function openPreview(scene, options = {}) {
   }
 }
 
-async function showPreview(scene, { layers = null, level = null } = {}) {
+async function showPreview(scene, { layers = null, level = null, position = null, replace = null, browse = null } = {}) {
   const existing = foundry.applications.instances.get(ScenePreview.idFor(scene));
-  if (existing) return existing.refresh(scene, { layers, level });
+  const replaced = replace?.rendered && (replace !== existing) ? replace : null;
+  if (existing) {
+    await replaced?.close({ animate: false });
+    return existing.refresh(scene, { layers, level, browse });
+  }
+  if (replaced) {
+    const { left, top, width, height } = replaced.position;
+    position = { left, top, width, height };
+  }
 
   if (game.settings.get(MODULE_ID, SETTINGS.CLOSE_PREVIOUS)) {
     // Snapshot first — closing mutates the instances map.
     for (const app of [...foundry.applications.instances.values()]) {
-      if (app instanceof ScenePreview) await app.close();
+      if ((app instanceof ScenePreview) && (app !== replaced)) await app.close();
     }
   }
 
-  const options = {};
+  const options = { browse };
+  if (position) options.position = position;
   if (layers) options.layers = layers;
   if (level) options.level = level;
-  return new ScenePreview(scene, options).render({ force: true });
+  const preview = await new ScenePreview(scene, options).render({ force: true });
+  // Only now, so that there is no gap between the two.
+  await replaced?.close({ animate: false });
+  return preview;
 }
 
 /* -------------------------------------------- */

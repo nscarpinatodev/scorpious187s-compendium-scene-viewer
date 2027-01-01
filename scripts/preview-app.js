@@ -18,6 +18,14 @@ const WALL_COLORS = {
 };
 
 /**
+ * A list of scenes to step through from the preview.
+ * @typedef {object} SceneBrowser
+ * @property {(id: string) => {index: number, total: number, place: string}} locate
+ *                                              Where a scene is in it; index -1 if it is not.
+ * @property {(id: string, delta: number) => void} step   Preview the scene this many further on.
+ */
+
+/**
  * A pan/zoom preview of a Scene, composited from its document data.
  *
  * The window is deliberately dumb about where the Scene came from: it takes a
@@ -29,14 +37,16 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
   /**
    * @param {Scene} scene              The Scene document to preview.
    * @param {object} [options]
+   * @param {SceneBrowser} [options.browse]   The list that this scene was picked from.
    */
-  constructor(scene, options = {}) {
+  constructor(scene, { browse = null, ...options } = {}) {
     super({
       ...options,
       uniqueId: ScenePreview.uniqueIdFor(scene),
       window: { ...(options.window ?? {}), title: scene.name },
     });
     this.#scene = scene;
+    this.#browse = browse;
   }
 
   /**
@@ -62,6 +72,9 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** @type {Scene} */
   #scene;
+
+  /** @type {SceneBrowser|null} */
+  #browse;
 
   /** @type {object|null} The composed view model. */
   #model = null;
@@ -121,6 +134,8 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
       bringBack: ScenePreview.#onBringBack,
       viewScene: ScenePreview.#onViewScene,
       activateScene: ScenePreview.#onActivateScene,
+      previousScene: ScenePreview.#onPreviousScene,
+      nextScene: ScenePreview.#onNextScene,
     },
   };
 
@@ -190,10 +205,12 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
    * @param {object} [options]
    * @param {Record<string, boolean>|null} [options.layers]  Layer state to switch to.
    * @param {string|null} [options.level]                    Level to switch to.
+   * @param {SceneBrowser|null} [options.browse]             The list it was picked from.
    * @returns {Promise<ScenePreview>}
    */
-  async refresh(scene, { layers = null, level = null } = {}) {
+  async refresh(scene, { layers = null, level = null, browse = null } = {}) {
     this.#scene = scene;
+    if (browse) this.#browse = browse;
     this.#model = await composeScene(scene);
     this.#applyView({ layers, level });
     // A forced render also maximises and raises the window.
@@ -220,6 +237,7 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
       model,
       canImport: this.#canImport,
       isStored: isStored(this.#scene),
+      browsing: !!this.#browse,
       isWorldScene: this.#isWorldScene,
       darkness: this.#darknessLevel,
       layers: LAYERS.map(layer => ({
@@ -295,6 +313,7 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#applyLevelVisibility();
     this.#updateLighting();
     this.#updateSceneActions();
+    this.updateBrowsing();
 
     viewport.addEventListener('wheel', this.#onWheel, { passive: false });
     viewport.addEventListener('pointerdown', this.#onPointerDown);
@@ -944,6 +963,30 @@ export class ScenePreview extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!view || !activate) return;
     view.disabled = !this.#isWorldScene || this.#scene.isView;
     activate.disabled = !this.#isWorldScene || this.#scene.active;
+  }
+
+  /**
+   * Say where this scene is in the list it was picked from. Call it when that list changes.
+   * @param {object} [options]
+   * @param {boolean} [options.stop]   The list has gone.
+   */
+  updateBrowsing({ stop = false } = {}) {
+    if (stop) this.#browse = null;
+    const nav = this.element?.querySelector('.csv-browse');
+    if (!nav) return;
+    if (!this.#browse) return nav.remove();
+    const { index, total, place } = this.#browse.locate(this.#scene.id);
+    const count = index < 0 ? null : game.i18n.format('CSV.Storage.Of', { index: index + 1, total });
+    nav.querySelector('.csv-place').textContent = [place, count].filter(Boolean).join(' · ');
+    for (const button of nav.querySelectorAll('button')) button.disabled = total < (index < 0 ? 1 : 2);
+  }
+
+  static #onPreviousScene() {
+    this.#browse?.step(this.#scene.id, -1);
+  }
+
+  static #onNextScene() {
+    this.#browse?.step(this.#scene.id, 1);
   }
 
   static async #onViewScene() {

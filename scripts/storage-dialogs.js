@@ -35,7 +35,7 @@ export function formatSize(bytes) {
 export const countScenes = count => t(count === 1 ? 'Storage.OneScene' : 'Storage.Scenes', { count });
 
 /** Up to three names, then how many more. */
-function someNames(names) {
+export function someNames(names) {
   const shown = names.slice(0, 3);
   if (names.length > shown.length) shown.push(t('Storage.More', { count: names.length - shown.length }));
   return new Intl.ListFormat(game.i18n.lang, { type: 'conjunction' }).format(shown);
@@ -209,13 +209,13 @@ export async function chooseVersion({ world, stored, storedDate, refusal }) {
 
 /** Shows how far a job has got. Core's progress notifications have no Cancel button. */
 class StorageProgress extends ApplicationV2 {
-  constructor({ storing, total, ...options }) {
-    super({ ...options, window: { title: t(storing ? 'Storage.StoringTitle' : 'Storage.BringingTitle') } });
-    this.#storing = storing;
+  constructor({ title, hint, total, ...options }) {
+    super({ ...options, window: { title } });
+    this.#hint = hint;
     this.#total = total;
   }
 
-  #storing;
+  #hint;
 
   #total;
 
@@ -240,7 +240,7 @@ class StorageProgress extends ApplicationV2 {
       <div class="csv-dialog-body">
         <div class="csv-progress-line"><strong></strong><span></span></div>
         <progress max="${this.#total}" value="0" aria-label="${t('Storage.Progress')}"></progress>
-        <p aria-live="polite">${t(this.#storing ? 'Storage.StoringHint' : 'Storage.BringingHint')}</p>
+        <p aria-live="polite">${this.#hint}</p>
       </div>
       <footer class="form-footer"><button type="button" data-action="cancel"><span>${t('Storage.Cancel')}</span></button></footer>`;
     return body;
@@ -259,7 +259,7 @@ class StorageProgress extends ApplicationV2 {
 
   /**
    * @param {number} index   How many are done.
-   * @param {string} name    The scene being moved now.
+   * @param {string} name    The scene being worked on now.
    */
   update(index, name) {
     const line = this.element?.querySelector('.csv-progress-line');
@@ -294,8 +294,20 @@ class StorageProgress extends ApplicationV2 {
   }
 }
 
-export async function showProgress({ storing, total }) {
-  const app = new StorageProgress({ storing, total });
+/**
+ * Show how far a job has got, with a Cancel button.
+ * @param {object} job
+ * @param {number} job.total
+ * @param {boolean} [job.storing]   Are scenes being stored, or brought back?
+ * @param {string} [job.title]      For another kind of job.
+ * @param {string} [job.hint]
+ */
+export async function showProgress({
+  storing, total,
+  title = t(storing ? 'Storage.StoringTitle' : 'Storage.BringingTitle'),
+  hint = t(storing ? 'Storage.StoringHint' : 'Storage.BringingHint'),
+}) {
+  const app = new StorageProgress({ title, hint, total });
   await app.render({ force: true });
   return {
     get cancelled() { return app.cancelled; },

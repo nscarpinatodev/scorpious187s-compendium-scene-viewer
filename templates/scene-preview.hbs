@@ -87,4 +87,12 @@
         <span class="csv-info-item csv-info-counts">{{stats.counts}}</span>
     {{/if}}
 </footer>
+
+{{#if browsing}}
+    <nav class="csv-browse">
+        <button type="button" data-action="previousScene"><i class="fa-solid fa-chevron-left" inert></i> {{localize "CSV.PreviousMap"}}</button>
+        <span class="csv-place" aria-live="polite"></span>
+        <button type="button" data-action="nextScene">{{localize "CSV.NextMap"}} <i class="fa-solid fa-chevron-right" inert></i></button>
+    </nav>
+{{/if}}
 </section>

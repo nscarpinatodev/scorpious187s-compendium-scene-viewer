@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 — Unreleased
+
+**Added**
+
+- **Folders and pictures in Scene Storage:** the window shows your scenes in their folders, each with its thumbnail and how many tokens and notes are on it. Tick a folder to select everything in it. Turn off Group by folder for one list with the biggest scenes first.
+- **Previews from the list:** click a map in Scene Storage to preview it beside the window, whether it is in the world or in storage. Previous map and Next map go through the list.
+- **Make pictures:** makes new thumbnails for scenes in the world that have none, or whose file is gone.
+
+**Changed**
+
+- Stored scenes keep their thumbnail, and bring it back with them. Foundry used to delete many of them along with the scene. Scenes stored with 0.3.0 may show no picture until they are brought back.
+
 ## 0.3.0 — 2026-12-31
 
 **Added**

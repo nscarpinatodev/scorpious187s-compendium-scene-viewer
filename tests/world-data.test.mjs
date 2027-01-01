@@ -40,7 +40,8 @@ test('the list of stored scenes loads none of them', async () => {
   await storage.runStore([scene.id], answers());
   world.net.log.length = 0;
   const row = (await storage.listStored()).find(({ id }) => id === scene.id);
-  assert.equal(row.folder, 'Act 1');
+  assert.deepEqual(row.path.map(({ name }) => name), ['Act 1']);
+  assert.equal(row.thumb, null);
   assert.ok(row.date > Date.now() - 60000 && row.size > 100);
   assert.ok(world.net.log.every(({ event }) => event === 'modifyDocument'));
   assert.ok(world.net.log.length <= 1);

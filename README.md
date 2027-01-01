@@ -59,22 +59,38 @@ in faster.
 - **Bring Back to World**: right-click a scene in the storage compendium, or use the
   button in its preview. The normal Import Scene button makes a copy, as it always has.
 - **Scene Storage**: the button at the top of the Scenes sidebar opens a window listing
-  what is in your world and what is in storage, with sizes and when each scene was last
-  viewed. Tick several and move them together. Dates are recorded from this version on.
+  what is in your world and what is in storage. Tick several scenes, or a whole folder,
+  and move them together.
 
 The first time, it offers to create a compendium called "Scene Storage". That one stays
 closed to players even if you turn off the setting described below.
+
+### Finding the right map
+
+The Scene Storage window shows your scenes in their folders, each with its thumbnail, how
+many tokens and notes are on it, its size and when it was last viewed. Last viewed dates
+are recorded since version 0.3.0.
+
+- **Click a map to preview it** beside the window, with everything that is on it. Previous
+  map and Next map, at the bottom of the preview, go through the list as you have it:
+  filtered, sorted, and without the folders that are closed.
+- **Filter** by the name of a scene or a folder, and click a column heading to sort.
+- **Turn off Group by folder** for one list, with the biggest scenes first.
+- **Make pictures** appears when scenes in your world have no thumbnail, or one whose file
+  is gone, and makes new ones. It cannot for a scene whose map image is missing.
 
 ### What comes back
 
 The same scene, with the same ID and everything in it, in the same folder, order and
 navigation bar position. Links and teleporters work again. If the folder is gone, it is
-made again. Four things are different:
+made again. Three things are different:
 
 - **It is never made active**, whatever it was before.
 - **The GM who brings it back owns it.** Permissions given to other players are not kept.
-- **Its thumbnail is made again.** It can look broken in the compendium meanwhile.
 - **Explored fog of war is lost.** Foundry deletes it along with a scene.
+
+Its thumbnail is kept too. Scenes stored with version 0.3.0 may show none until they are
+brought back, because Foundry deleted it along with the scene.
 
 ### Before you store a scene
 
@@ -128,6 +144,7 @@ the compendium from them and refuses to open it.
 | Toggle a layer | Toolbar layer buttons |
 | Switch level | Toolbar level picker (multi-level scenes only) |
 | Preview lighting | Toolbar moon button, then the darkness slider |
+| Go to the previous or next map | Buttons at the bottom (previews opened from Scene Storage) |
 | Import the scene | Toolbar import button (compendium scenes) |
 | View or activate the scene | Toolbar buttons (world scenes) |
 | Bring the scene back to the world | Toolbar button (stored scenes) |
