@@ -474,10 +474,18 @@ export class SceneStorage extends HandlebarsApplicationMixin(ApplicationV2) {
     return this.#opening;
   }
 
-  /** Room for a preview next to this window, if there is any. */
+  /** Room for a preview next to this window, moving this window over if that is what it takes. */
   #besideMe() {
     const gap = 10;
-    const { left, right, top } = this.element.getBoundingClientRect();
+    let { left, right, top, width: own } = this.element.getBoundingClientRect();
+    // An open preview keeps its place, so there is nothing to make room for.
+    const fits = window.innerWidth - own - (3 * gap) >= BESIDE;
+    const cramped = Math.max(left, window.innerWidth - right) - (2 * gap) < BESIDE;
+    if (fits && cramped && !this.#preview?.rendered) {
+      this.setPosition({ left: gap });
+      left = gap;
+      right = gap + own;
+    }
     const room = { left: left - (2 * gap), right: window.innerWidth - right - (2 * gap) };
     const side = room.right >= room.left ? 'right' : 'left';
     if (room[side] < BESIDE) return null;

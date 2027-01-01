@@ -71,7 +71,7 @@ The Scene Storage window shows your scenes in their folders, each with its thumb
 many tokens and notes are on it, its size and when it was last viewed. Last viewed dates
 are recorded since version 0.3.0.
 
-- **Click a map to preview it** beside the window, with everything that is on it. Previous
+- **Click a map to preview it** beside the window, which moves over if that makes room, with everything that is on it. Previous
   map and Next map, at the bottom of the preview, go through the list as you have it:
   filtered, sorted, and without the folders that are closed.
 - **Filter** by the name of a scene or a folder, and click a column heading to sort.
